@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -25,9 +25,12 @@ import {
   Quote,
   Search,
   Filter,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Publication } from '@/components/chapel/data/sample-data';
+import { useApiList } from '@/lib/api-client';
+import { useHashSubId } from '@/components/chapel/use-hash-route';
+import type { Publication } from '@/lib/types';
 
 const typeIcons: Record<string, typeof FileText> = {
   newsletter: Newspaper,
@@ -69,13 +72,16 @@ function setPublicationInHash(id: string | null) {
 }
 
 export default function PublicationsView() {
-  const publications = useContentStore((s) => s.publications);
-  const [activePublication, setActivePublication] = useState<Publication | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const id = getPublicationIdFromHash();
-    if (!id) return null;
-    return useContentStore.getState().publications.find((p) => p.id === id) ?? null;
-  });
+  // Public list: the API only ever returns published publications.
+  const { items: publications, loading, error, refresh } = useApiList<Publication>(
+    '/api/publications',
+    { pageSize: 100 },
+  );
+  // The open publication is derived from the URL hash (#publications/<id>).
+  const hashPublicationId = useHashSubId('publications');
+  const activePublication = hashPublicationId
+    ? (publications.find((p) => p.id === hashPublicationId) ?? null)
+    : null;
   const [copied, setCopied] = useState(false);
   const [filterMonth, setFilterMonth] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,12 +103,11 @@ export default function PublicationsView() {
   });
 
   const openPublication = (pub: Publication) => {
-    setActivePublication(pub);
+    setCopied(false);
     setPublicationInHash(pub.id);
   };
 
   const closePublication = () => {
-    setActivePublication(null);
     setCopied(false);
     setPublicationInHash(null);
   };
@@ -253,12 +258,28 @@ export default function PublicationsView() {
           </div>
         </div>
 
-        {filteredPublications.length === 0 ? (
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500">Loading publications...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <AlertCircle className="w-16 h-16 text-red-300 mx-auto mb-4" />
+            <p className="text-red-600 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => void refresh()}
+              className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredPublications.length === 0 ? (
           <div className="text-center py-16">
             <FileText className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">
               {publications.length === 0
-                ? 'No publications available yet.'
+                ? 'No publications available yet. Please check back soon.'
                 : 'No publications match your search.'}
             </p>
           </div>

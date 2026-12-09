@@ -11,8 +11,12 @@ export function useIsMobile() {
       setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
     }
     mql.addEventListener("change", onChange)
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
-    return () => mql.removeEventListener("change", onChange)
+    // Defer the initial read out of the effect body.
+    const initial = queueMicrotask(onChange)
+    return () => {
+      mql.removeEventListener("change", onChange)
+      void initial
+    }
   }, [])
 
   return !!isMobile

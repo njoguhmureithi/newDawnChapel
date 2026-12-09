@@ -1,44 +1,46 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { signIn } from 'next-auth/react';
 import { Sun, Lock, Mail, Loader2 } from 'lucide-react';
-import { verifyCredentials, login, getSession } from '@/components/chapel/lib/admin-auth';
 import { navigateTo } from '@/components/chapel/use-hash-route';
 
 interface AdminLoginViewProps {
   onNavigate: (view: string) => void;
 }
 
+/**
+ * Admin sign-in backed by NextAuth credentials against the User table.
+ * Sessions are httpOnly cookies minted server-side; there are no default
+ * credentials (the first admin is seeded from ADMIN_EMAIL/ADMIN_PASSWORD).
+ */
 export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginViewProps) {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  // Read once on mount; if a session already exists, bounce to the dashboard.
-  const [hasSession] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return getSession() !== null;
-  });
-
-  useEffect(() => {
-    if (hasSession) {
-      navigateTo('admin-dashboard');
-    }
-  }, [hasSession]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    const session = await verifyCredentials(formData.email, formData.password);
-    if (session) {
-      login(session);
-      navigateTo('admin-dashboard');
+    const result = await signIn('credentials', {
+      email: formData.email,
+      password: formData.password,
+      redirect: false,
+    });
+
+    if (result?.error) {
+      setLoading(false);
+      const message = /minute|attempts/i.test(result.error)
+        ? result.error
+        : 'Invalid email or password.';
+      setError(message);
       return;
     }
 
     setLoading(false);
-    setError('Invalid email or password. Try john@doe.com / johndoe123.');
+    navigateTo('admin-dashboard');
   };
 
   return (
@@ -72,7 +74,7 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
                     setFormData({ ...formData, email: e.target.value })
                   }
                   className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
-                  placeholder="john@doe.com"
+                  placeholder="admin@newdawnchapel.org"
                   autoComplete="email"
                 />
               </div>
@@ -118,9 +120,10 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
           </form>
 
           <div className="mt-6 p-3 bg-[#faf8f5] border border-[#1e3a5f]/10 rounded-lg text-xs text-gray-600 text-center">
-            <p className="font-medium text-[#1e3a5f] mb-1">Preview demo credentials</p>
-            <p>Email: <code className="text-[#1e3a5f]">john@doe.com</code></p>
-            <p>Password: <code className="text-[#1e3a5f]">johndoe123</code></p>
+            <p>
+              Sign in with your administrator account. Credentials are managed in the
+              admin dashboard and provisioned during database seeding.
+            </p>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -20,9 +20,12 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { EventItem } from '@/components/chapel/data/sample-data';
+import { useApiList, apiFetch } from '@/lib/api-client';
+import { useHashSubId } from '@/components/chapel/use-hash-route';
+import type { EventItem } from '@/lib/types';
 
 interface EventsViewProps {
   onNavigate: (view: string) => void;
@@ -47,8 +50,10 @@ function setEventInHash(id: string | null) {
 }
 
 export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps) {
-  const events = useContentStore((s) => s.events);
-  const addRsvp = useContentStore((s) => s.addRsvp);
+  // Public list: the API only ever returns published events.
+  const { items: events, loading, error, refresh } = useApiList<EventItem>('/api/events', {
+    pageSize: 100,
+  });
 
   const today = new Date();
   const todayMs = today.setHours(0, 0, 0, 0);
@@ -62,31 +67,30 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
   const [tab, setTab] = useState<'upcoming' | 'past'>(
     upcoming.length > 0 ? 'upcoming' : 'past',
   );
-  // Multi-step modal state
-  const [activeEvent, setActiveEvent] = useState<EventItem | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const id = getEventIdFromHash();
-    if (!id) return null;
-    return useContentStore.getState().events.find((e) => e.id === id) ?? null;
-  });
+  // Multi-step modal state — the open event is derived from #events/<id>.
+  const hashEventId = useHashSubId('events');
+  const activeEvent = hashEventId
+    ? (events.find((e) => e.id === hashEventId) ?? null)
+    : null;
   const [modalStep, setModalStep] = useState<'details' | 'rsvp' | 'success'>('details');
   const [rsvpGuests, setRsvpGuests] = useState(1);
   const [rsvpName, setRsvpName] = useState('');
   const [rsvpEmail, setRsvpEmail] = useState('');
   const [rsvpPhone, setRsvpPhone] = useState('');
+  const [rsvpSubmitting, setRsvpSubmitting] = useState(false);
+  const [rsvpError, setRsvpError] = useState('');
   const [copied, setCopied] = useState(false);
+
 
   const visibleEvents = tab === 'upcoming' ? upcoming : past;
   const isPast = tab === 'past';
 
   const openEvent = (event: EventItem) => {
-    setActiveEvent(event);
     setModalStep('details');
     setEventInHash(event.id);
   };
 
   const openRsvpDirect = (event: EventItem) => {
-    setActiveEvent(event);
     setModalStep('rsvp');
     setRsvpGuests(1);
     setRsvpName('');
@@ -96,7 +100,6 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
   };
 
   const closeEvent = () => {
-    setActiveEvent(null);
     setModalStep('details');
     setCopied(false);
     setEventInHash(null);
@@ -110,17 +113,28 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
     setRsvpPhone('');
   };
 
-  const submitRsvp = (e: React.FormEvent) => {
+  const submitRsvp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeEvent) return;
-    addRsvp({
-      eventId: activeEvent.id,
-      name: rsvpName,
-      email: rsvpEmail,
-      phone: rsvpPhone,
-      guests: rsvpGuests,
-    });
-    setModalStep('success');
+    setRsvpSubmitting(true);
+    setRsvpError('');
+    try {
+      await apiFetch('/api/rsvps', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId: activeEvent.id,
+          name: rsvpName,
+          email: rsvpEmail,
+          phone: rsvpPhone || undefined,
+          guests: rsvpGuests,
+        }),
+      });
+      setModalStep('success');
+    } catch (err) {
+      setRsvpError(err instanceof Error ? err.message : 'Could not save your RSVP.');
+    } finally {
+      setRsvpSubmitting(false);
+    }
   };
 
   // Share functionality
@@ -239,7 +253,23 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
           </button>
         </div>
 
-        {visibleEvents.length === 0 ? (
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500">Loading events...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <AlertCircle className="w-16 h-16 text-red-300 mx-auto mb-4" />
+            <p className="text-red-600 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => void refresh()}
+              className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : visibleEvents.length === 0 ? (
           <div className="text-center py-16">
             <Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">
@@ -249,7 +279,7 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {visibleEvents.map((event, index) => {
-              const rsvpCount = event.rsvps.reduce((sum, r) => sum + (r.guests ?? 1), 0);
+              const rsvpCount = event.rsvpTotalGuests ?? 0;
               const spotsLeft = event.capacity ? event.capacity - rsvpCount : null;
               const eventIsPast = new Date(event.date).getTime() < todayMs;
 
@@ -410,7 +440,7 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
                         <span className="flex items-center gap-1.5">
                           <Users className="w-4 h-4 text-[#d4a574]" />
                           {(() => {
-                            const count = activeEvent.rsvps.reduce((s, r) => s + (r.guests ?? 1), 0);
+                            const count = activeEvent.rsvpTotalGuests ?? 0;
                             const left = activeEvent.capacity - count;
                             return new Date(activeEvent.date).getTime() < todayMs
                               ? `${count} attended`
@@ -500,6 +530,12 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
                     <h2 className="text-xl font-bold text-[#1e3a5f] mb-1">RSVP for {activeEvent.title}</h2>
                   )}
 
+                  {rsvpError && (
+                    <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                      {rsvpError}
+                    </div>
+                  )}
                   <form onSubmit={submitRsvp} className="space-y-4 mt-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Your Name *</label>
@@ -518,7 +554,14 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
                       <label className="block text-sm font-medium text-gray-700 mb-1">Number of Guests (including you) *</label>
                       <input type="number" required min="1" max="10" value={rsvpGuests} onChange={(e) => setRsvpGuests(Number(e.target.value))} className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none" />
                     </div>
-                    <button type="submit" className="w-full py-3 bg-[#1e3a5f] text-white rounded-lg font-semibold hover:bg-[#2d5a87] transition-colors">Confirm RSVP</button>
+                    <button
+                      type="submit"
+                      disabled={rsvpSubmitting}
+                      className="w-full py-3 bg-[#1e3a5f] text-white rounded-lg font-semibold hover:bg-[#2d5a87] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      {rsvpSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                      {rsvpSubmitting ? 'Confirming...' : 'Confirm RSVP'}
+                    </button>
                   </form>
                 </div>
               )}

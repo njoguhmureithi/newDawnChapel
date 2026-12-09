@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '@/lib/api-client';
 import {
   Heart,
   Phone,
@@ -94,21 +95,38 @@ export default function GivingView() {
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
+  /**
+   * Real M-Pesa STK push through /api/giving. The endpoint stores a PENDING
+   * contribution and pushes to the buyer's phone; the Daraja callback (or a
+   * status query) marks it completed/failed in the database.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setStatus('idle');
     setMessage('');
 
-    // Preview environment: no /api/mpesa/stkpush endpoint.
-    // Simulate the M-Pesa STK push flow so the UI behaves the same as production.
-    setTimeout(() => {
+    try {
+      const res = await apiFetch<{ givingId: string; customerMessage?: string }>('/api/giving', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: formData.name || undefined,
+          phone: formData.phoneNumber,
+          amount: Number(formData.amount),
+          givingType: formData.givingType,
+        }),
+      });
       setLoading(false);
       setStatus('success');
       setMessage(
-        'STK Push sent! Please check your phone and enter your M-Pesa PIN to complete the transaction.',
+        res.customerMessage ??
+          'STK Push sent! Please check your phone and enter your M-Pesa PIN to complete the transaction.',
       );
-    }, 1100);
+    } catch (err) {
+      setLoading(false);
+      setStatus('error');
+      setMessage(err instanceof Error ? err.message : 'Could not send the STK push.');
+    }
   };
 
   const resetForm = () => {
@@ -611,10 +629,10 @@ export default function GivingView() {
                       {/* Submit */}
                       <motion.button
                         type="submit"
-                        disabled
-                        whileHover={{ scale: 1 }}
-                        whileTap={{ scale: 1 }}
-                        className="w-full py-4 bg-gray-300 text-gray-500 rounded-lg font-bold text-lg cursor-not-allowed flex items-center justify-center gap-3 relative overflow-hidden"
+                        disabled={loading}
+                        whileHover={loading ? undefined : { scale: 1.01 }}
+                        whileTap={loading ? undefined : { scale: 0.99 }}
+                        className="w-full py-4 bg-gradient-to-r from-[#1e3a5f] to-[#2d5a87] text-white rounded-lg font-bold text-lg flex items-center justify-center gap-3 relative overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                       >
                         {/* Shimmer effect */}
                         {!loading && (
@@ -633,7 +651,7 @@ export default function GivingView() {
                         <span className="relative flex items-center gap-3">
                           {loading ? (
                             <>
-                              <Loader2 className="w-6 h-6 animate-spin" /> Processing...
+                              <Loader2 className="w-6 h-6 animate-spin" /> Sending STK Push...
                             </>
                           ) : (
                             <>

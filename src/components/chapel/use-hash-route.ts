@@ -76,3 +76,29 @@ export function navigateTo(view: string): void {
     window.location.hash = target;
   }
 }
+
+/**
+ * Tracks the optional sub-path id of a view hash (e.g. `#events/<id>`).
+ * Used to derive deep-linked detail modals from the URL instead of
+ * mirroring it in state. The initial read is deferred via queueMicrotask
+ * to avoid a synchronous setState inside the effect.
+ */
+export function useHashSubId(prefix: string): string | null {
+  const [subId, setSubId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const read = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      const parts = hash.split('?')[0].split('/');
+      setSubId(parts[0] === prefix && parts[1] ? parts[1] : null);
+    };
+    const initial = queueMicrotask(read);
+    window.addEventListener('hashchange', read);
+    return () => {
+      window.removeEventListener('hashchange', read);
+      void initial;
+    };
+  }, [prefix]);
+
+  return subId;
+}

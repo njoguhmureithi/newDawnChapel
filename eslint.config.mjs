@@ -27,6 +27,9 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     // Next.js rules
     "@next/next/no-img-element": "off",
     "@next/next/no-html-link-for-pages": "off",
+    // This app intentionally uses hash-based routing (#devotions, #events, ...)
+    // so window.location.assign is the correct navigation mechanism here.
+    "@next/next/no-location-assign-relative-destination": "off",
     
     // General JavaScript rules
     "prefer-const": "off",

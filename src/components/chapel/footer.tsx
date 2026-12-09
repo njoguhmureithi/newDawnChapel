@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, Twitter, Facebook, Instagram, Youtube, X, FileText, Shield } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { ArrowRight, Twitter, Facebook, Instagram, Youtube, X, FileText, Shield, Loader2 } from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
 
 interface FooterProps {
   onNavigate: (view: string) => void;
@@ -25,32 +25,44 @@ const usefulLinks: FooterLink[] = [
 ];
 
 export default function Footer({ onNavigate }: FooterProps) {
-  const addSubscriber = useContentStore((s) => s.addSubscriber);
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [alreadySubscribed, setAlreadySubscribed] = useState(false);
+  const [subscribeError, setSubscribeError] = useState(false);
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
   const year = new Date().getFullYear();
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  // Persists through the rate-limited public subscribe endpoint; re-subscribing
+  // re-activates an existing address (upsert) so no email can be "lost".
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
     setLoading(true);
     setAlreadySubscribed(false);
-    setTimeout(() => {
-      const ok = addSubscriber({ email });
-      setLoading(false);
-      if (ok) {
-        setSuccess(true);
-        setEmail('');
-        setTimeout(() => setSuccess(false), 3000);
-      } else {
+    setSubscribeError(false);
+    try {
+      await apiFetch('/api/subscribers', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      setSuccess(true);
+      setEmail('');
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (/already|duplicate|unique/i.test(message)) {
         setAlreadySubscribed(true);
-        setEmail('');
-        setTimeout(() => setAlreadySubscribed(false), 3000);
+      } else {
+        setSubscribeError(true);
       }
-    }, 500);
+      setTimeout(() => {
+        setAlreadySubscribed(false);
+        setSubscribeError(false);
+      }, 3000);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLinkClick = (link: FooterLink) => {
@@ -185,9 +197,9 @@ export default function Footer({ onNavigate }: FooterProps) {
               <button
                 type="submit"
                 disabled={loading}
-                className="px-4 py-3 bg-[#f9a825] text-[#1e3a5f] font-semibold rounded-r-lg hover:bg-[#ffc107] transition-colors disabled:opacity-50"
+                className="px-4 py-3 bg-[#f9a825] text-[#1e3a5f] font-semibold rounded-r-lg hover:bg-[#ffc107] transition-colors disabled:opacity-50 flex items-center"
               >
-                {loading ? '...' : 'Subscribe'}
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Subscribe'}
               </button>
             </form>
             {success && (
@@ -196,6 +208,11 @@ export default function Footer({ onNavigate }: FooterProps) {
             {alreadySubscribed && (
               <p className="text-[#f9a825] text-sm mt-2">
                 You&apos;re already subscribed with that email.
+              </p>
+            )}
+            {subscribeError && (
+              <p className="text-red-400 text-sm mt-2">
+                Could not subscribe right now. Please try again later.
               </p>
             )}
             <button

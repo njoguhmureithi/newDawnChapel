@@ -1,31 +1,35 @@
 'use client';
 
 import { useState } from 'react';
-import { Mail, CheckCircle, Loader2, Bell, BookOpen, Video, Calendar } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { Mail, CheckCircle, Loader2, AlertCircle, Bell, BookOpen, Video, Calendar } from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
 
 export default function SubscribeView() {
-  const addSubscriber = useContentStore((s) => s.addSubscriber);
   const [formData, setFormData] = useState({ email: '', name: '' });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Persists to the Subscriber table through the rate-limited public endpoint.
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Simulate the network round-trip the production app would make.
-    setTimeout(() => {
-      const ok = addSubscriber({ email: formData.email, name: formData.name });
+    try {
+      await apiFetch('/api/subscribers', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formData.email,
+          name: formData.name || undefined,
+        }),
+      });
+      setSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not subscribe right now.');
+    } finally {
       setLoading(false);
-      if (ok) {
-        setSuccess(true);
-      } else {
-        setError('You are already subscribed with that email.');
-      }
-    }, 600);
+    }
   };
 
   return (
@@ -109,7 +113,8 @@ export default function SubscribeView() {
                 </div>
 
                 {error && (
-                  <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">
+                  <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
                     {error}
                   </div>
                 )}

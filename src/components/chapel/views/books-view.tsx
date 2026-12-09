@@ -18,80 +18,96 @@ import {
   Mail,
   Loader2,
   CheckCircle,
-  Download,
   ShieldCheck,
+  AlertCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Book } from '@/components/chapel/data/sample-data';
+import { useApiList, apiFetch } from '@/lib/api-client';
+import type { Book } from '@/lib/types';
+
+type PurchaseStep = 'idle' | 'form' | 'processing' | 'success' | 'pending' | 'failed';
 
 type Tab = 'all' | 'published' | 'forthcoming';
 
 export default function BooksView() {
-  const books = useContentStore((s) => s.books);
-  const addBookPurchase = useContentStore((s) => s.addBookPurchase);
+  // Public list: the API only ever returns published books (both statuses show publicly).
+  const { items: books, loading, error, refresh } = useApiList<Book>('/api/books', {
+    pageSize: 100,
+  });
   const [tab, setTab] = useState<Tab>('all');
   const [activeBook, setActiveBook] = useState<Book | null>(null);
-  const [purchaseStep, setPurchaseStep] = useState<'idle' | 'form' | 'processing' | 'success'>('idle');
+  const [purchaseStep, setPurchaseStep] = useState<PurchaseStep>('idle');
   const [purchaseData, setPurchaseData] = useState({ name: '', email: '', phone: '' });
   const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'cash'>('mpesa');
+  const [purchaseError, setPurchaseError] = useState('');
+  const [purchaseId, setPurchaseId] = useState<string | null>(null);
 
   const closeBook = () => {
     setActiveBook(null);
     setPurchaseStep('idle');
     setPurchaseData({ name: '', email: '', phone: '' });
     setPaymentMethod('mpesa');
+    setPurchaseError('');
+    setPurchaseId(null);
   };
 
   const startPurchase = () => {
     setPurchaseStep('form');
   };
 
-  const handlePurchase = (e: React.FormEvent) => {
+  const handlePurchase = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBook) return;
+    setPurchaseError('');
+    setPurchaseId(null);
     setPurchaseStep('processing');
-    // Simulate M-Pesa STK push
-    setTimeout(() => {
-      addBookPurchase({
-        bookId: activeBook.id,
-        bookTitle: activeBook.title,
-        buyerName: purchaseData.name || 'Anonymous',
-        email: purchaseData.email,
-        phone: purchaseData.phone,
-        amount: activeBook.price,
-        paymentMethod,
-      });
-      setPurchaseStep('success');
-    }, 1200);
-  };
 
-  const handleDownload = () => {
-    if (!activeBook) return;
-    if (activeBook.buyUrl && activeBook.buyUrl !== '#') {
-      window.open(activeBook.buyUrl, '_blank', 'noopener,noreferrer');
-      return;
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        purchaseId: string;
+        status: string;
+        customerMessage?: string;
+        message?: string;
+      }>('/api/book-purchases', {
+        method: 'POST',
+        body: JSON.stringify({
+          bookId: activeBook.id,
+          buyerName: purchaseData.name || 'Anonymous',
+          email: purchaseData.email,
+          phone: purchaseData.phone || undefined,
+          paymentMethod,
+        }),
+      });
+
+      setPurchaseId(res.purchaseId);
+
+      if (paymentMethod === 'cash') {
+        setPurchaseStep('success');
+        return;
+      }
+
+      // M-Pesa: poll the purchase status while the buyer confirms on their phone.
+      const maxAttempts = 30; // ~2.5 minutes
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 5000));
+        const statusRes = await apiFetch<{ status: string }>(
+          `/api/book-purchases/${res.purchaseId}`,
+        );
+        if (statusRes.status === 'completed') {
+          setPurchaseStep('success');
+          return;
+        }
+        if (statusRes.status === 'failed') {
+          setPurchaseStep('failed');
+          return;
+        }
+      }
+      // Still pending after the polling window — the callback may land later.
+      setPurchaseStep('pending');
+    } catch (err) {
+      setPurchaseError(err instanceof Error ? err.message : 'Something went wrong');
+      setPurchaseStep('form');
     }
-    // Generate a text blob with the book's details
-    const content =
-      `${activeBook.title}\n${'='.repeat(Math.min(activeBook.title.length, 60))}\n\n` +
-      `Author: ${activeBook.author}\n` +
-      `Genre: ${activeBook.genre}\n` +
-      `Pages: ${activeBook.pages}\n` +
-      `ISBN: ${activeBook.isbn}\n` +
-      `Price: ${activeBook.price}\n\n` +
-      `Description:\n${activeBook.description}\n\n` +
-      `Excerpt:\n"${activeBook.excerpt}"\n\n` +
-      `${'─'.repeat(50)}\n` +
-      `New Dawn Chapel — Books\n`;
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeBook.title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
   const visibleBooks =
@@ -166,7 +182,23 @@ export default function BooksView() {
 
       {/* Books grid — vertical cards with a shorter cover */}
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12">
-        {visibleBooks.length === 0 ? (
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500">Loading books...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <ShieldCheck className="w-16 h-16 text-red-300 mx-auto mb-4" />
+            <p className="text-red-600 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => void refresh()}
+              className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : visibleBooks.length === 0 ? (
           <div className="text-center py-16">
             <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">No books in this category yet.</p>
@@ -398,6 +430,12 @@ export default function BooksView() {
                               {activeBook.price}
                             </span>
                           </div>
+                          {purchaseError && (
+                            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs flex items-center gap-2">
+                              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                              {purchaseError}
+                            </div>
+                          )}
                           <form onSubmit={handlePurchase} className="space-y-3">
                             {/* Payment method selector */}
                             <div>
@@ -488,11 +526,10 @@ export default function BooksView() {
                             )}
                             <button
                               type="submit"
-                              disabled={paymentMethod === 'mpesa'}
                               className={`w-full py-2.5 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
-                                paymentMethod === 'cash'
+                                paymentMethod === 'mpesa'
                                   ? 'bg-[#2e7d32] text-white hover:bg-[#1b5e20]'
-                                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                  : 'bg-[#2e7d32] text-white hover:bg-[#1b5e20]'
                               }`}
                             >
                               {paymentMethod === 'mpesa' ? (
@@ -578,22 +615,16 @@ export default function BooksView() {
                           ) : (
                             <>
                               <h4 className="text-base font-bold text-gray-800 mb-1">
-                                Payment Received!
+                                Payment Confirmed!
                               </h4>
                               <p className="text-sm text-gray-600 mb-1">
-                                A download link for <strong>{activeBook.title}</strong> has been
+                                M-Pesa confirmed your payment for{' '}
+                                <strong>{activeBook.title}</strong>. A download link has been
                                 sent to <strong className="text-[#1e3a5f]">{purchaseData.email}</strong>.
                               </p>
                               <p className="text-xs text-gray-400 mb-4">
                                 Check your inbox (and spam folder) within a few minutes.
                               </p>
-                              <button
-                                onClick={handleDownload}
-                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#1e3a5f] text-white rounded-lg font-semibold text-sm hover:bg-[#2d5a87] transition-colors"
-                              >
-                                <Download className="w-4 h-4" />
-                                Download now
-                              </button>
                             </>
                           )}
                           <button
@@ -601,6 +632,56 @@ export default function BooksView() {
                             className="w-full mt-2 py-2 text-gray-600 hover:text-gray-800 text-xs font-medium transition-colors"
                           >
                             Close
+                          </button>
+                        </motion.div>
+                      )}
+
+                      {/* Pending: M-Pesa callback has not landed within the polling window */}
+                      {purchaseStep === 'pending' && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.96 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="rounded-xl p-5 border text-center bg-amber-50 border-amber-200"
+                        >
+                          <Clock className="w-14 h-14 text-amber-500 mx-auto mb-3" />
+                          <h4 className="text-base font-bold text-gray-800 mb-1">
+                            Payment Still Processing
+                          </h4>
+                          <p className="text-sm text-gray-600 mb-4">
+                            We have not received the M-Pesa confirmation yet. If you completed
+                            the payment, the download link will be emailed to{' '}
+                            <strong className="text-[#1e3a5f]">{purchaseData.email}</strong>{' '}
+                            as soon as it lands. If you cancelled, no money was deducted.
+                          </p>
+                          <button
+                            onClick={closeBook}
+                            className="w-full py-2 text-gray-600 hover:text-gray-800 text-xs font-medium transition-colors"
+                          >
+                            Close
+                          </button>
+                        </motion.div>
+                      )}
+
+                      {/* Failed: M-Pesa reported a failed/cancelled transaction */}
+                      {purchaseStep === 'failed' && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.96 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="rounded-xl p-5 border text-center bg-red-50 border-red-200"
+                        >
+                          <AlertCircle className="w-14 h-14 text-red-500 mx-auto mb-3" />
+                          <h4 className="text-base font-bold text-gray-800 mb-1">
+                            Payment Not Completed
+                          </h4>
+                          <p className="text-sm text-gray-600 mb-4">
+                            The M-Pesa transaction failed or was cancelled. You can try again —
+                            make sure you have enough balance and enter your PIN promptly.
+                          </p>
+                          <button
+                            onClick={() => setPurchaseStep('form')}
+                            className="w-full py-2.5 bg-[#1e3a5f] text-white rounded-lg font-semibold text-sm hover:bg-[#2d5a87] transition-colors"
+                          >
+                            Try again
                           </button>
                         </motion.div>
                       )}

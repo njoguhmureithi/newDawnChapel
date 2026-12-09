@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useSession, signOut } from 'next-auth/react';
 import {
   Sun,
   BookOpen,
@@ -18,10 +19,11 @@ import {
   TrendingUp,
   Plus,
   BookMarked,
+  Loader2,
 } from 'lucide-react';
-import { getSession, logout, type AdminSession } from '@/components/chapel/lib/admin-auth';
 import { navigateTo } from '@/components/chapel/use-hash-route';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useApiSingle } from '@/lib/api-client';
+import type { AdminStats } from '@/components/chapel/lib/admin-api';
 
 import DevotionsManager from '@/components/chapel/views/admin/devotions-manager';
 import SermonsManager from '@/components/chapel/views/admin/sermons-manager';
@@ -29,7 +31,9 @@ import PublicationsManager from '@/components/chapel/views/admin/publications-ma
 import BooksManager from '@/components/chapel/views/admin/books-manager';
 import EventsManager from '@/components/chapel/views/admin/events-manager';
 import SubscribersManager from '@/components/chapel/views/admin/subscribers-manager';
-import ComingSoon from '@/components/chapel/views/admin/coming-soon';
+import LeadersManager from '@/components/chapel/views/admin/leaders-manager';
+import YoutubeManager from '@/components/chapel/views/admin/youtube-manager';
+import AdminsManager from '@/components/chapel/views/admin/admins-manager';
 
 type AdminSection =
   | 'overview'
@@ -40,7 +44,8 @@ type AdminSection =
   | 'events'
   | 'subscribers'
   | 'youtube'
-  | 'admins';
+  | 'admins'
+  | 'leaders';
 
 interface NavItem {
   key: AdminSection;
@@ -57,6 +62,7 @@ const navItems: NavItem[] = [
   { key: 'events', label: 'Events', icon: Calendar },
   { key: 'subscribers', label: 'Subscribers', icon: Users },
   { key: 'youtube', label: 'YouTube', icon: Youtube },
+  { key: 'leaders', label: 'Leaders', icon: UserCog },
   { key: 'admins', label: 'Manage Admins', icon: UserCog },
 ];
 
@@ -65,31 +71,30 @@ interface AdminDashboardViewProps {
 }
 
 export default function AdminDashboardView({ onNavigate }: AdminDashboardViewProps) {
-  const [session] = useState<AdminSession | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return getSession();
-  });
+  // Server-verified session (httpOnly cookie). Unauthenticated visitors are
+  // bounced to the login view; the API layer independently enforces auth.
+  const { data: session, status: sessionStatus } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [section, setSection] = useState<AdminSection>('overview');
   // Incremented each time a quick-action button asks the manager to open its
   // create form. Managers watch this signal via useEffect.
   const [createSignal, setCreateSignal] = useState(0);
 
-  // Live counts for the overview stats cards.
-  const devotionsCount = useContentStore((s) => s.devotions.length);
-  const sermonsCount = useContentStore((s) => s.sermons.length);
-  const publicationsCount = useContentStore((s) => s.publications.length);
-  const booksCount = useContentStore((s) => s.books.length);
-  const eventsCount = useContentStore((s) => s.events.length);
-  const subscribersCount = useContentStore((s) => s.subscribers.length);
+  const statsQuery = useApiSingle<AdminStats>(
+    sessionStatus === 'authenticated' ? '/api/admin/stats' : null,
+  );
 
-  useEffect(() => {
-    if (!session) {
-      navigateTo('admin');
-    }
-  }, [session]);
+  if (sessionStatus === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <div className="w-8 h-8 border-4 border-[#1e3a5f] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!session) {
+    // Redirect client-side; server APIs are independently protected.
+    navigateTo('admin');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-100">
         <div className="w-8 h-8 border-4 border-[#1e3a5f] border-t-transparent rounded-full animate-spin" />
@@ -98,12 +103,12 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
   }
 
   const stats: { label: string; count: number; icon: typeof BookOpen; section: AdminSection; color: string }[] = [
-    { label: 'Devotions', count: devotionsCount, icon: BookOpen, section: 'devotions', color: 'bg-blue-500' },
-    { label: 'Sermons', count: sermonsCount, icon: Video, section: 'sermons', color: 'bg-purple-500' },
-    { label: 'Publications', count: publicationsCount, icon: FileText, section: 'publications', color: 'bg-green-500' },
-    { label: 'Books', count: booksCount, icon: BookMarked, section: 'books', color: 'bg-amber-600' },
-    { label: 'Events', count: eventsCount, icon: Calendar, section: 'events', color: 'bg-orange-500' },
-    { label: 'Subscribers', count: subscribersCount, icon: Users, section: 'subscribers', color: 'bg-pink-500' },
+    { label: 'Devotions', count: statsQuery.data?.devotions ?? 0, icon: BookOpen, section: 'devotions', color: 'bg-blue-500' },
+    { label: 'Sermons', count: statsQuery.data?.sermons ?? 0, icon: Video, section: 'sermons', color: 'bg-purple-500' },
+    { label: 'Publications', count: statsQuery.data?.publications ?? 0, icon: FileText, section: 'publications', color: 'bg-green-500' },
+    { label: 'Books', count: statsQuery.data?.books ?? 0, icon: BookMarked, section: 'books', color: 'bg-amber-600' },
+    { label: 'Events', count: statsQuery.data?.events ?? 0, icon: Calendar, section: 'events', color: 'bg-orange-500' },
+    { label: 'Subscribers', count: statsQuery.data?.subscribers ?? 0, icon: Users, section: 'subscribers', color: 'bg-pink-500' },
   ];
 
   const quickActions: { label: string; icon: typeof BookOpen; section: AdminSection }[] = [
@@ -115,8 +120,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
   ];
 
   const handleLogout = () => {
-    logout();
-    navigateTo('admin');
+    void signOut({ redirect: false }).then(() => navigateTo('admin'));
   };
 
   const handleViewWebsite = () => {
@@ -193,7 +197,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
           </nav>
 
           <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 bg-[#1e3a5f]">
-            <div className="text-sm text-white/60 mb-3 truncate">{session.email}</div>
+            <div className="text-sm text-white/60 mb-3 truncate">{session.user?.email}</div>
             <button
               onClick={handleViewWebsite}
               className="flex items-center gap-2 w-full px-4 py-2 mb-2 text-[#f9a825] hover:text-white hover:bg-white/10 rounded-lg transition-colors"
@@ -225,7 +229,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
               <div className="mb-8">
                 <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
                 <p className="text-gray-600 mt-1">
-                  Welcome to New Dawn Chapel admin dashboard, {session.name}
+                  Welcome to New Dawn Chapel admin dashboard, {session.user?.name}
                 </p>
               </div>
 
@@ -245,7 +249,11 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
                         <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                       </div>
                       <p className="text-2xl sm:text-3xl font-bold text-gray-800">
-                        {stat.count}
+                        {statsQuery.loading ? (
+                          <Loader2 className="w-6 h-6 animate-spin text-gray-300" />
+                        ) : (
+                          stat.count
+                        )}
                       </p>
                       <p className="text-gray-600 text-xs sm:text-sm">{stat.label}</p>
                     </button>
@@ -282,28 +290,13 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
                 </div>
               </div>
 
-              {/* Reset notice */}
               <div className="bg-[#f4e4c1]/40 border border-[#f9a825]/30 rounded-xl p-4 text-sm text-[#1e3a5f]">
-                <p className="font-medium mb-1">Preview note</p>
+                <p className="font-medium mb-1">Live data</p>
                 <p>
-                  All admin changes are saved in your browser&apos;s localStorage and reflected
-                  instantly on the public site. Clearing site data or clicking the reset
-                  button below restores the original sample content.
+                  Everything here is read from and written to the PostgreSQL database
+                  through the REST API. Changes appear on the public site as soon as
+                  they are saved and published.
                 </p>
-                <button
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Reset all content back to the original seed data? This will undo every change you have made.',
-                      )
-                    ) {
-                      useContentStore.getState().resetToSeed();
-                    }
-                  }}
-                  className="mt-3 px-4 py-2 bg-white text-[#1e3a5f] rounded-lg hover:bg-[#f9a825] hover:text-white transition-colors text-sm font-medium border border-[#1e3a5f]/20"
-                >
-                  Reset content to seed
-                </button>
               </div>
             </>
           )}
@@ -324,20 +317,9 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
             <EventsManager key={`evt-${createSignal}`} createSignal={createSignal} />
           )}
           {section === 'subscribers' && <SubscribersManager />}
-          {section === 'youtube' && (
-            <ComingSoon
-              title="YouTube Integration"
-              icon="youtube"
-              description="Configure your YouTube channel id and live-stream video id here so the public Watch Online section shows your latest broadcasts. The production admin dashboard writes these to the YoutubeConfig table."
-            />
-          )}
-          {section === 'admins' && (
-            <ComingSoon
-              title="Manage Admins"
-              icon="admins"
-              description="Invite new administrators, reset passwords, and revoke access. The production admin dashboard uses NextAuth + bcrypt against the User table."
-            />
-          )}
+          {section === 'leaders' && <LeadersManager />}
+          {section === 'youtube' && <YoutubeManager />}
+          {section === 'admins' && <AdminsManager />}
         </main>
       </div>
     </div>

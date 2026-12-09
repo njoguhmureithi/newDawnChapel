@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -22,9 +22,12 @@ import {
   Play,
   Search,
   Filter,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Sermon } from '@/components/chapel/data/sample-data';
+import { useApiList } from '@/lib/api-client';
+import { useHashSubId } from '@/components/chapel/use-hash-route';
+import type { Sermon } from '@/lib/types';
 
 const ITEMS_PER_PAGE = 8;
 
@@ -47,7 +50,10 @@ function setSermonInHash(id: string | null) {
 }
 
 export default function SermonsView() {
-  const sermons = useContentStore((s) => s.sermons);
+  // Public list: the API only ever returns published sermons.
+  const { items: sermons, loading, error, refresh } = useApiList<Sermon>('/api/sermons', {
+    pageSize: 100,
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [filterSpeaker, setFilterSpeaker] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,13 +65,11 @@ export default function SermonsView() {
     const matchesSearch = !q || s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) || s.speaker.toLowerCase().includes(q);
     return matchesSpeaker && matchesSearch;
   });
-  // On mount, if the URL has a sermon id (e.g. #sermons/s1), open that sermon.
-  const [activeSermon, setActiveSermon] = useState<Sermon | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const id = getSermonIdFromHash();
-    if (!id) return null;
-    return useContentStore.getState().sermons.find((s) => s.id === id) ?? null;
-  });
+  // The open sermon is derived from the URL hash (#sermons/<id>).
+  const hashSermonId = useHashSubId('sermons');
+  const activeSermon = hashSermonId
+    ? (sermons.find((s) => s.id === hashSermonId) ?? null)
+    : null;
   const [copied, setCopied] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(filteredSermons.length / ITEMS_PER_PAGE));
@@ -79,12 +83,11 @@ export default function SermonsView() {
   };
 
   const openSermon = (sermon: Sermon) => {
-    setActiveSermon(sermon);
+    setCopied(false);
     setSermonInHash(sermon.id);
   };
 
   const closeSermon = () => {
-    setActiveSermon(null);
     setCopied(false);
     setSermonInHash(null);
   };
@@ -202,11 +205,27 @@ export default function SermonsView() {
           </div>
         </div>
 
-        {filteredSermons.length === 0 ? (
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500">Loading sermons...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <AlertCircle className="w-16 h-16 text-red-300 mx-auto mb-4" />
+            <p className="text-red-600 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => void refresh()}
+              className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredSermons.length === 0 ? (
           <div className="text-center py-16">
             <Video className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">
-              {sermons.length === 0 ? 'No sermons available yet.' : 'No sermons match your search.'}
+              {sermons.length === 0 ? 'No sermons available yet. Please check back soon.' : 'No sermons match your search.'}
             </p>
           </div>
         ) : (

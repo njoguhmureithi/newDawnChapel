@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -20,9 +20,12 @@ import {
   Check,
   Search,
   Filter,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Devotion } from '@/components/chapel/data/sample-data';
+import { useApiList } from '@/lib/api-client';
+import { useHashSubId } from '@/components/chapel/use-hash-route';
+import type { Devotion } from '@/lib/types';
 
 const ITEMS_PER_PAGE = 9;
 
@@ -55,7 +58,10 @@ function getScriptureBook(scripture: string): string {
 }
 
 export default function DevotionsView({ onNavigate: _onNavigate }: DevotionsViewProps) {
-  const devotions = useContentStore((s) => s.devotions);
+  // Public list: the API only ever returns published devotions.
+  const { items: devotions, loading, error, refresh } = useApiList<Devotion>('/api/devotions', {
+    pageSize: 100,
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [filterBook, setFilterBook] = useState<string>('all');
   const [filterMonth, setFilterMonth] = useState<string>('all');
@@ -79,13 +85,12 @@ export default function DevotionsView({ onNavigate: _onNavigate }: DevotionsView
       d.content.toLowerCase().includes(q);
     return matchesBook && matchesMonth && matchesSearch;
   });
-  // On mount, if the URL has a devotion id (e.g. #devotions/d1), open that devotion.
-  const [activeDevotion, setActiveDevotion] = useState<Devotion | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const id = getDevotionIdFromHash();
-    if (!id) return null;
-    return useContentStore.getState().devotions.find((d) => d.id === id) ?? null;
-  });
+  // The open devotion is derived from the URL hash (#devotions/<id>) so deep
+  // links open automatically once the list has loaded — no effect needed.
+  const hashDevotionId = useHashSubId('devotions');
+  const activeDevotion = hashDevotionId
+    ? (devotions.find((d) => d.id === hashDevotionId) ?? null)
+    : null;
   const [copied, setCopied] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(filteredDevotions.length / ITEMS_PER_PAGE));
@@ -102,12 +107,11 @@ export default function DevotionsView({ onNavigate: _onNavigate }: DevotionsView
   };
 
   const openDevotion = (devotion: Devotion) => {
-    setActiveDevotion(devotion);
+    setCopied(false);
     setDevotionInHash(devotion.id);
   };
 
   const closeDevotion = () => {
-    setActiveDevotion(null);
     setCopied(false);
     setDevotionInHash(null);
   };
@@ -248,12 +252,28 @@ export default function DevotionsView({ onNavigate: _onNavigate }: DevotionsView
           </div>
         </div>
 
-        {filteredDevotions.length === 0 ? (
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500">Loading devotions...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <AlertCircle className="w-16 h-16 text-red-300 mx-auto mb-4" />
+            <p className="text-red-600 text-lg mb-4">{error}</p>
+            <button
+              onClick={() => void refresh()}
+              className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredDevotions.length === 0 ? (
           <div className="text-center py-16">
             <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">
               {devotions.length === 0
-                ? 'No devotions available yet.'
+                ? 'No devotions available yet. Please check back soon.'
                 : 'No devotions match your search.'}
             </p>
           </div>

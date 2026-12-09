@@ -90,17 +90,21 @@ function Carousel({
 
   React.useEffect(() => {
     if (!api || !setApi) return
-    setApi(api)
+    const initial = queueMicrotask(() => setApi(api))
+    return () => {
+      void initial
+    }
   }, [api, setApi])
 
   React.useEffect(() => {
     if (!api) return
-    onSelect(api)
+    const initial = queueMicrotask(() => onSelect(api))
     api.on("reInit", onSelect)
     api.on("select", onSelect)
 
     return () => {
       api?.off("select", onSelect)
+      void initial
     }
   }, [api, onSelect])
 

@@ -2,24 +2,72 @@
 
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Users, Trash2, Mail, Calendar, Power, Search } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import {
+  Users,
+  Trash2,
+  Mail,
+  Calendar,
+  Power,
+  Search,
+  Loader2,
+  AlertCircle,
+  Download,
+} from 'lucide-react';
+import { useApiList, apiFetch } from '@/lib/api-client';
+import { errorMessage } from '@/components/chapel/lib/admin-api';
+import type { Subscriber } from '@/lib/types';
 
 export default function SubscribersManager() {
-  const subscribers = useContentStore((s) => s.subscribers);
-  const deleteSubscriber = useContentStore((s) => s.deleteSubscriber);
-  const toggleSubscriberActive = useContentStore((s) => s.toggleSubscriberActive);
-
+  const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const filtered = subscribers.filter(
-    (s) =>
-      s.email.toLowerCase().includes(query.toLowerCase()) ||
-      s.name.toLowerCase().includes(query.toLowerCase()),
+  const { items: subscribers, total, loading, error, refresh } = useApiList<Subscriber>(
+    '/api/subscribers',
+    { scope: 'all', search: query, pageSize: 100 },
   );
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+
   const activeCount = subscribers.filter((s) => s.active).length;
+  const filtered = queryInput
+    ? subscribers.filter(
+        (s) =>
+          s.email.toLowerCase().includes(queryInput.toLowerCase()) ||
+          s.name.toLowerCase().includes(queryInput.toLowerCase()),
+      )
+    : subscribers;
+
+  const toggleActive = async (sub: Subscriber) => {
+    setTogglingId(sub.id);
+    setListError(null);
+    try {
+      await apiFetch(`/api/subscribers/${sub.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !sub.active }),
+      });
+      await refresh();
+    } catch (err) {
+      setListError(errorMessage(err));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setDeleting(true);
+    setListError(null);
+    try {
+      await apiFetch(`/api/subscribers/${id}`, { method: 'DELETE' });
+      await refresh();
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setListError(errorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div>
@@ -27,22 +75,55 @@ export default function SubscribersManager() {
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Subscribers</h2>
           <p className="text-gray-600 text-sm">
-            {subscribers.length} total &middot; {activeCount} active
+            {total} total &middot; {activeCount} active on this page
           </p>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search email or name..."
-            className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none bg-white text-sm"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="search"
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              placeholder="Search email or name..."
+              className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none bg-white text-sm"
+            />
+          </div>
+          <a
+            href="/api/subscribers/export"
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
+            title="Export mailing list as CSV"
+          >
+            <Download className="w-4 h-4" />
+            CSV
+          </a>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {listError && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          {listError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+          <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto" />
+          <p className="text-gray-500 mt-3">Loading subscribers...</p>
+        </div>
+      ) : error ? (
+        <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+          <AlertCircle className="w-12 h-12 text-red-300 mx-auto mb-3" />
+          <p className="text-red-600 mb-4">{error}</p>
+          <button
+            onClick={() => void refresh()}
+            className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+          >
+            Try again
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">
@@ -95,8 +176,9 @@ export default function SubscribersManager() {
               </div>
               <div className="col-span-6 sm:col-span-1 flex items-center justify-end gap-1">
                 <button
-                  onClick={() => toggleSubscriberActive(sub.id)}
-                  className={`p-2 rounded-lg transition-colors ${
+                  onClick={() => void toggleActive(sub)}
+                  disabled={togglingId === sub.id}
+                  className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${
                     sub.active
                       ? 'text-green-600 hover:bg-green-50'
                       : 'text-gray-400 hover:bg-gray-100'
@@ -104,7 +186,11 @@ export default function SubscribersManager() {
                   aria-label={sub.active ? 'Deactivate' : 'Activate'}
                   title={sub.active ? 'Active — click to deactivate' : 'Inactive — click to activate'}
                 >
-                  <Power className="w-4 h-4" />
+                  {togglingId === sub.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Power className="w-4 h-4" />
+                  )}
                 </button>
                 <button
                   onClick={() => setConfirmDeleteId(sub.id)}
@@ -122,7 +208,7 @@ export default function SubscribersManager() {
       {confirmDeleteId && (
         <div
           className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => setConfirmDeleteId(null)}
+          onClick={() => !deleting && setConfirmDeleteId(null)}
         >
           <div
             className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full"
@@ -146,12 +232,11 @@ export default function SubscribersManager() {
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteSubscriber(confirmDeleteId);
-                  setConfirmDeleteId(null);
-                }}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
+                onClick={() => void handleDelete(confirmDeleteId)}
+                disabled={deleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium disabled:opacity-50 flex items-center gap-2"
               >
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Remove
               </button>
             </div>

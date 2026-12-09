@@ -4,19 +4,32 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Youtube, Radio, Play, ExternalLink, Calendar, User, Clock, ChevronRight } from 'lucide-react';
 import { format } from 'date-fns';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useApiList, useApiSingle } from '@/lib/api-client';
+import type { Sermon, YoutubeConfig } from '@/lib/types';
 
-// Static fallback config (no admin API in this preview build)
-const channelId = 'UCtzDgRiQ1aMzxAfJL9k3Xgw';
-const channelUrl = 'https://www.youtube.com/@newdawnchapel';
+// Fallbacks until the seeded YoutubeConfig row provides real values.
+const FALLBACK_CHANNEL_ID = 'UCtzDgRiQ1aMzxAfJL9k3Xgw';
+const FALLBACK_CHANNEL_URL = 'https://www.youtube.com/@newdawnchapel';
 
 type Tab = 'live' | 'recent';
 
 export default function YoutubeEmbed() {
-  const sermons = useContentStore((s) => s.sermons);
-  const [tab, setTab] = useState<Tab>('live');
-  const [activeSermonIndex, setActiveSermonIndex] = useState(0);
+  // Channel config from the admin-managed settings row (seed provides defaults).
+  const configQuery = useApiSingle<YoutubeConfig>('/api/youtube-config');
+  const channelId = configQuery.data?.channelId || FALLBACK_CHANNEL_ID;
+  const channelUrl = configQuery.data?.channelUrl || FALLBACK_CHANNEL_URL;
+  const liveVideoId = configQuery.data?.liveVideoId || null;
 
+  // Published sermons, newest first, power the Recent Videos tab.
+  const sermonsQuery = useApiList<Sermon>('/api/sermons', { pageSize: 8 });
+  const sermons = sermonsQuery.items;
+  const [tab, setTab] = useState<Tab>('live');
+  const [selectedSermonIndex, setSelectedSermonIndex] = useState(0);
+
+  // Derive the (clamped) active index during render — no effect needed.
+  const activeSermonIndex = sermons.length
+    ? Math.min(selectedSermonIndex, sermons.length - 1)
+    : 0;
   const activeSermon = sermons[activeSermonIndex];
 
   return (
@@ -73,7 +86,11 @@ export default function YoutubeEmbed() {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.3 }}
-                  src={`https://www.youtube.com/embed/live_stream?channel=${channelId}`}
+                  src={
+                    liveVideoId
+                      ? `https://www.youtube.com/embed/${liveVideoId}?autoplay=0&rel=0`
+                      : `https://www.youtube.com/embed/live_stream?channel=${channelId}`
+                  }
                   title="Live Stream"
                   className="w-full h-full"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -189,7 +206,22 @@ export default function YoutubeEmbed() {
             <span className="text-xs text-gray-400">{sermons.length} videos</span>
           </div>
 
-          {sermons.length === 0 ? (
+          {sermonsQuery.loading ? (
+            <div className="text-center py-8">
+              <Radio className="w-8 h-8 text-[#1e3a5f] animate-pulse mx-auto mb-2" />
+              <p className="text-xs text-gray-500">Loading sermons...</p>
+            </div>
+          ) : sermonsQuery.error ? (
+            <div className="text-center py-8">
+              <p className="text-xs text-red-500 mb-2">{sermonsQuery.error}</p>
+              <button
+                onClick={() => void sermonsQuery.refresh()}
+                className="text-xs font-medium text-[#1e3a5f] hover:underline"
+              >
+                Try again
+              </button>
+            </div>
+          ) : sermons.length === 0 ? (
             <div className="text-center py-8">
               <Youtube className="w-10 h-10 text-gray-300 mx-auto mb-2" />
               <p className="text-xs text-gray-500">No sermons yet.</p>
@@ -208,7 +240,7 @@ export default function YoutubeEmbed() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => {
-                      setActiveSermonIndex(index);
+                      setSelectedSermonIndex(index);
                       setTab('recent');
                     }}
                     className={`w-full flex items-start gap-3 p-2 rounded-lg transition-colors text-left ${

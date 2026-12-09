@@ -1,39 +1,14 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Quote } from 'lucide-react';
-
-interface Pastor {
-  id: string;
-  name: string;
-  department: string;
-  description: string;
-  initials: string;
-  monogram: string;
-}
-
-const pastors: Pastor[] = [
-  {
-    id: '1',
-    name: 'Daniel Mararo Kimani',
-    department: 'Senior Pastor',
-    description:
-      'Pastor Daniel Mararo Kimani is the founding and senior pastor of New Dawn Chapel. With a deep passion for the Word of God and a heart for shepherding, he leads the congregation with wisdom, integrity and unwavering faith. His prophetic teaching ministry has impacted many lives, drawing people closer to Christ and empowering them to walk in their God-given purpose.',
-    initials: 'DM',
-    monogram: 'D',
-  },
-  {
-    id: '2',
-    name: 'Mary Waithera Mararo',
-    department: 'Senior Pastor',
-    description:
-      'Pastor Mary Waithera Mararo co-leads New Dawn Chapel alongside her husband with grace, compassion and a powerful anointing. She is deeply devoted to prayer, mentorship and nurturing the spiritual growth of the church family. Her ministry of encouragement and intercession has been a cornerstone in building a warm, loving and Spirit-filled community at New Dawn Chapel.',
-    initials: 'MW',
-    monogram: 'M',
-  },
-];
+import { Quote, Loader2, Users } from 'lucide-react';
+import { useApiList } from '@/lib/api-client';
+import type { Leader } from '@/lib/types';
 
 export default function LeadershipSection() {
+  // Published leaders from the database (managed in the admin dashboard).
+  const { items: leaders, loading, error } = useApiList<Leader>('/api/leaders', { pageSize: 50 });
+
   return (
     <section id="team" className="relative py-24 bg-gradient-to-b from-[#faf8f5] via-white to-[#faf8f5] overflow-hidden">
       {/* Decorative background pattern */}
@@ -74,9 +49,25 @@ export default function LeadershipSection() {
         </motion.div>
 
         {/* Pastors — alternating magazine layout */}
+        {loading ? (
+          <div className="text-center py-16">
+            <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto mb-3" />
+            <p className="text-gray-500 text-sm">Loading leadership...</p>
+          </div>
+        ) : error ? (
+          <div className="text-center py-16">
+            <p className="text-red-600 text-sm">{error}</p>
+          </div>
+        ) : leaders.length === 0 ? (
+          <div className="text-center py-16">
+            <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-500 text-sm">Leadership information coming soon.</p>
+          </div>
+        ) : (
         <div className="space-y-20">
-          {pastors.map((pastor, index) => {
+          {leaders.map((pastor, index) => {
             const reversed = index % 2 === 1;
+            const monogram = pastor.monogram || pastor.initials || pastor.name.charAt(0);
             return (
               <motion.article
                 key={pastor.id}
@@ -103,8 +94,15 @@ export default function LeadershipSection() {
 
                     {/* Portrait frame */}
                     <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87]">
-                      {/* Image placeholder — production would render <Image src={pastor.imageUrl} /> here.
-                          Until photos are uploaded, an elegant monogram represents each pastor. */}
+                      {/* Photo when uploaded; otherwise an elegant monogram. */}
+                      {pastor.photoUrl && (
+                        <img
+                          src={pastor.photoUrl}
+                          alt={pastor.name}
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
+                      )}
+                      {!pastor.photoUrl && (
                       <div className="absolute inset-0 flex items-center justify-center">
                         <motion.span
                           initial={{ opacity: 0, scale: 0.8 }}
@@ -113,9 +111,10 @@ export default function LeadershipSection() {
                           transition={{ duration: 0.6, delay: index * 0.1 + 0.2 }}
                           className="text-[14rem] leading-none font-bold text-[#f9a825]/15 select-none"
                         >
-                          {pastor.monogram}
+                          {monogram}
                         </motion.span>
                       </div>
+                      )}
                       {/* Subtle overlay grid */}
                       <div
                         className="absolute inset-0 opacity-10"
@@ -179,6 +178,7 @@ export default function LeadershipSection() {
             );
           })}
         </div>
+        )}
 
         {/* Closing verse */}
         <motion.div

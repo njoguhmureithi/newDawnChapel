@@ -12,11 +12,27 @@ import {
   MapPin,
   Users,
   Save,
+  Loader2,
+  AlertCircle,
+  Download,
+  Upload,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { EventItem } from '@/components/chapel/data/sample-data';
+import { useApiList, apiFetch } from '@/lib/api-client';
+import { errorMessage, uploadFile } from '@/components/chapel/lib/admin-api';
+import type { EventItem, Rsvp } from '@/lib/types';
 
-const emptyForm: Omit<EventItem, 'id' | 'rsvps'> = {
+interface EventForm {
+  title: string;
+  description: string;
+  date: string;
+  time: string;
+  location: string;
+  capacity: number;
+  flierUrl: string;
+  published: boolean;
+}
+
+const emptyForm: EventForm = {
   title: '',
   description: '',
   date: new Date().toISOString().slice(0, 10),
@@ -24,6 +40,7 @@ const emptyForm: Omit<EventItem, 'id' | 'rsvps'> = {
   location: '',
   capacity: 100,
   flierUrl: '',
+  published: true,
 };
 
 interface EventsManagerProps {
@@ -32,20 +49,29 @@ interface EventsManagerProps {
 }
 
 export default function EventsManager({ createSignal = 0 }: EventsManagerProps) {
-  const events = useContentStore((s) => s.events);
-  const rsvps = useContentStore((s) => s.rsvps);
-  const addEvent = useContentStore((s) => s.addEvent);
-  const updateEvent = useContentStore((s) => s.updateEvent);
-  const deleteEvent = useContentStore((s) => s.deleteEvent);
+  const { items: events, loading, error, refresh } = useApiList<EventItem>('/api/events', {
+    scope: 'all',
+    pageSize: 100,
+  });
 
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState<boolean>(() => createSignal > 0);
-  const [form, setForm] = useState<Omit<EventItem, 'id' | 'rsvps'>>(emptyForm);
+  const [form, setForm] = useState<EventForm>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // RSVP lists are fetched per event on demand.
+  const [rsvpList, setRsvpList] = useState<Record<string, Rsvp[]>>({});
+  const [rsvpLoadingId, setRsvpLoadingId] = useState<string | null>(null);
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
   const openCreate = () => {
     setForm(emptyForm);
     setEditingId(null);
+    setFormError(null);
     setCreating(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -54,13 +80,15 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
     setForm({
       title: event.title,
       description: event.description,
-      date: event.date,
-      time: event.time,
-      location: event.location,
+      date: event.date.slice(0, 10),
+      time: event.time ?? '',
+      location: event.location ?? '',
       capacity: event.capacity,
-      flierUrl: event.flierUrl,
+      flierUrl: event.flierUrl ?? '',
+      published: event.published,
     });
     setEditingId(event.id);
+    setFormError(null);
     setCreating(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -69,16 +97,70 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
     setCreating(false);
     setEditingId(null);
     setForm(emptyForm);
+    setFormError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      updateEvent(editingId, form);
-    } else {
-      addEvent(form);
+  const handleFlierUpload = async (file: File) => {
+    setUploading(true);
+    setFormError(null);
+    try {
+      const url = await uploadFile('event-poster', file);
+      setForm((f) => ({ ...f, flierUrl: url }));
+    } catch (err) {
+      setFormError(errorMessage(err));
+    } finally {
+      setUploading(false);
     }
-    closeForm();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFormError(null);
+    try {
+      const payload = { ...form, date: new Date(form.date).toISOString() };
+      if (editingId) {
+        await apiFetch(`/api/events/${editingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch('/api/events', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      await refresh();
+      closeForm();
+    } catch (err) {
+      setFormError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setDeleting(true);
+    setListError(null);
+    try {
+      await apiFetch(`/api/events/${id}`, { method: 'DELETE' });
+      await refresh();
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setListError(errorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const loadRsvps = async (eventId: string) => {
+    setRsvpLoadingId(eventId);
+    setRsvpError(null);
+    try {
+      const data = await apiFetch<{ items: Rsvp[] }>(`/api/events/${eventId}/rsvps`);
+      setRsvpList((prev) => ({ ...prev, [eventId]: data.items }));
+    } catch (err) {
+      setRsvpError(errorMessage(err));
+    } finally {
+      setRsvpLoadingId(null);
+    }
   };
 
   const sorted = [...events].sort(
@@ -91,7 +173,7 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Events</h2>
           <p className="text-gray-600 text-sm">
-            {events.length} event{events.length === 1 ? '' : 's'} total
+            {events.length} event{events.length === 1 ? '' : 's'} in the database
           </p>
         </div>
         <button
@@ -102,6 +184,13 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
           Add Event
         </button>
       </div>
+
+      {listError && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          {listError}
+        </div>
+      )}
 
       {creating && (
         <div className="bg-white rounded-xl shadow-md p-6 mb-6">
@@ -191,15 +280,35 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Flier Image URL
+                Flier Image (upload or paste a URL)
               </label>
-              <input
-                type="url"
-                value={form.flierUrl}
-                onChange={(e) => setForm({ ...form, flierUrl: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
-                placeholder="https://images.unsplash.com/..."
-              />
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 cursor-pointer transition-colors">
+                  {uploading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                  {uploading ? 'Uploading...' : 'Upload image'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleFlierUpload(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <input
+                  type="url"
+                  value={form.flierUrl}
+                  onChange={(e) => setForm({ ...form, flierUrl: e.target.value })}
+                  className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+                  placeholder="https://images.unsplash.com/..."
+                />
+              </div>
               <p className="text-xs text-gray-500 mt-1">
                 Optional &mdash; a banner image shown on the event card and RSVP modal. Leave
                 empty to use the default navy placeholder.
@@ -221,12 +330,34 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                 </div>
               )}
             </div>
+            <div className="flex items-end pb-1">
+              <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.published}
+                  onChange={(e) => setForm({ ...form, published: e.target.checked })}
+                  className="w-4 h-4 rounded border-gray-300 text-[#1e3a5f] focus:ring-[#1e3a5f]"
+                />
+                Published (visible on the public site)
+              </label>
+            </div>
+            {formError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                {formError}
+              </div>
+            )}
             <div className="flex items-center gap-3 pt-2">
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a87] transition-colors font-medium"
+                disabled={saving || uploading}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1e3a5f] text-white rounded-lg hover:bg-[#2d5a87] transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Save className="w-4 h-4" />
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
                 {editingId ? 'Save Changes' : 'Create Event'}
               </button>
               <button
@@ -241,7 +372,23 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
         </div>
       )}
 
-      {sorted.length === 0 ? (
+      {loading ? (
+        <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+          <Loader2 className="w-8 h-8 text-[#1e3a5f] animate-spin mx-auto" />
+          <p className="text-gray-500 mt-3">Loading events...</p>
+        </div>
+      ) : error ? (
+        <div className="bg-white rounded-xl shadow-sm p-12 text-center">
+          <AlertCircle className="w-12 h-12 text-red-300 mx-auto mb-3" />
+          <p className="text-red-600 mb-4">{error}</p>
+          <button
+            onClick={() => void refresh()}
+            className="px-4 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#2d5a87] transition-colors"
+          >
+            Try again
+          </button>
+        </div>
+      ) : sorted.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <Calendar className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">No events yet. Click &quot;Add Event&quot; to create one.</p>
@@ -252,8 +399,10 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
             const today = new Date();
             today.setHours(0, 0, 0, 0);
             const isPast = new Date(event.date).getTime() < today.getTime();
-            const rsvpCount = event.rsvps.reduce((sum, r) => sum + (r.guests ?? 1), 0);
-            const eventRsvps = rsvps.filter((r) => r.eventId === event.id);
+            const eventRsvps = rsvpList[event.id];
+            const rsvpCountKnown = eventRsvps
+              ? eventRsvps.reduce((sum, r) => sum + r.guests, 0)
+              : null;
 
             return (
               <div key={event.id} className="bg-white rounded-xl shadow-sm p-4 flex">
@@ -303,6 +452,11 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                         Upcoming
                       </span>
                     )}
+                    {!event.published && (
+                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                        Draft
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs text-gray-600 mt-1">
                     {event.time && (
@@ -317,16 +471,37 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                     )}
                     <span className="flex items-center gap-1">
                       <Users className="w-3 h-3" />
-                      {rsvpCount} RSVPed
+                      {rsvpCountKnown !== null
+                        ? `${rsvpCountKnown} RSVPed`
+                        : `${eventRsvps ? `${eventRsvps.length} RSVPs` : 'RSVPs — load below'}`}
                       {event.capacity > 0 && ` / ${event.capacity}`}
                     </span>
                   </div>
                   <p className="text-sm text-gray-600 mt-1 line-clamp-2">{event.description}</p>
-                  {eventRsvps.length > 0 && (
-                    <details className="mt-3">
-                      <summary className="text-xs text-[#1e3a5f] cursor-pointer hover:underline font-semibold">
-                        View {eventRsvps.length} RSVP{eventRsvps.length === 1 ? '' : 's'}
-                      </summary>
+                  <div className="mt-3">
+                    <button
+                      onClick={() =>
+                        eventRsvps
+                          ? setRsvpList((prev) => {
+                              const next = { ...prev };
+                              delete next[event.id];
+                              return next;
+                            })
+                          : void loadRsvps(event.id)
+                      }
+                      className="text-xs text-[#1e3a5f] cursor-pointer hover:underline font-semibold inline-flex items-center gap-1.5"
+                    >
+                      {rsvpLoadingId === event.id ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin" /> Loading RSVPs...
+                        </>
+                      ) : eventRsvps ? (
+                        <>Hide {eventRsvps.length} RSVP{eventRsvps.length === 1 ? '' : 's'}</>
+                      ) : (
+                        <>View RSVPs</>
+                      )}
+                    </button>
+                    {eventRsvps && (
                       <div className="mt-2 overflow-x-auto rounded-lg border border-gray-200">
                         <table className="w-full text-xs">
                           <thead className="bg-[#1e3a5f] text-white">
@@ -349,8 +524,21 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                           </tbody>
                         </table>
                       </div>
-                    </details>
-                  )}
+                    )}
+                    {rsvpError && (
+                      <p className="mt-2 text-xs text-red-600 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> {rsvpError}
+                      </p>
+                    )}
+                    {eventRsvps && eventRsvps.length > 0 && (
+                      <a
+                        href={`/api/rsvps/export?eventId=${event.id}`}
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-[#1e3a5f] font-medium"
+                      >
+                        <Download className="w-3 h-3" /> Export RSVPs (CSV)
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                   <button
@@ -377,7 +565,7 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
       {confirmDeleteId && (
         <div
           className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => setConfirmDeleteId(null)}
+          onClick={() => !deleting && setConfirmDeleteId(null)}
         >
           <div
             className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full"
@@ -390,7 +578,8 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
               <h3 className="text-lg font-bold text-gray-800">Delete event?</h3>
             </div>
             <p className="text-gray-600 text-sm mb-5">
-              This permanently removes the event and its RSVPs. This action cannot be undone.
+              This permanently removes the event and all of its RSVPs from the database. This
+              action cannot be undone.
             </p>
             <div className="flex items-center justify-end gap-3">
               <button
@@ -400,12 +589,11 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteEvent(confirmDeleteId);
-                  setConfirmDeleteId(null);
-                }}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
+                onClick={() => void handleDelete(confirmDeleteId)}
+                disabled={deleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium disabled:opacity-50 flex items-center gap-2"
               >
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Delete
               </button>
             </div>

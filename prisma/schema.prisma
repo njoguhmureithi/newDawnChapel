@@ -1,0 +1,185 @@
+// Prisma schema for New Dawn Chapel — PostgreSQL
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== NextAuth tables =====
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  @@unique([identifier, token])
+}
+
+// ===== Admin users =====
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String? // bcrypt hash
+  role          String    @default("admin")
+  createdAt     DateTime  @default(now())
+  accounts      Account[]
+  sessions      Session[]
+}
+
+// ===== Content entities =====
+model Devotion {
+  id         String   @id @default(cuid())
+  title      String
+  scripture  String
+  content    String   @db.Text
+  date       DateTime
+  published  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Sermon {
+  id            String   @id @default(cuid())
+  title         String
+  speaker       String
+  date          DateTime
+  duration      String?
+  thumbnailUrl  String?
+  youtubeId     String
+  description   String   @db.Text
+  published     Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Publication {
+  id           String   @id @default(cuid())
+  title        String
+  type         String   @default("pdf") // newsletter | article | magazine | pdf
+  publishDate  DateTime
+  description  String   @db.Text
+  excerpt      String?  @db.Text
+  author       String?
+  pages        Int      @default(0)
+  fileFormat   String   @default("pdf") // pdf | ppt | docx | epub
+  fileSize     String?
+  fileUrl      String?
+  coverUrl     String?
+  published    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @db.Text
+  date        DateTime
+  time        String?
+  location    String?
+  capacity    Int      @default(0)
+  flierUrl    String?
+  published   Boolean  @default(true)
+  rsvps       Rsvp[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Rsvp {
+  id        String   @id @default(cuid())
+  eventId   String
+  name      String
+  email     String
+  phone     String
+  guests    Int      @default(1)
+  createdAt DateTime @default(now())
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  @@index([eventId])
+}
+
+model Subscriber {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  active       Boolean  @default(true)
+  subscribedAt DateTime @default(now())
+}
+
+model Book {
+  id           String   @id @default(cuid())
+  title        String
+  author       String
+  description  String   @db.Text
+  excerpt      String   @db.Text
+  coverUrl     String
+  status       String   @default("forthcoming") // published | forthcoming
+  publishDate  DateTime
+  pages        Int      @default(0)
+  isbn         String?
+  price        String?
+  buyUrl       String?
+  genre        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model BookPurchase {
+  id             String   @id @default(cuid())
+  bookId         String
+  bookTitle      String
+  buyerName      String
+  email          String
+  phone          String
+  amount         String
+  paymentMethod  String   @default("mpesa") // mpesa | cash
+  status         String   @default("pending") // pending | approved
+  createdAt      DateTime @default(now())
+  @@index([bookId])
+}
+
+model Leader {
+  id          String   @id @default(cuid())
+  name        String
+  department  String
+  description String?  @db.Text
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model YoutubeConfig {
+  id            String   @id @default(cuid())
+  channelId     String
+  channelUrl    String?
+  liveStreamId  String?
+  updatedAt     DateTime @updatedAt
+}

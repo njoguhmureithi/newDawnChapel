@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -21,7 +21,7 @@ import {
   ArrowLeft,
   CheckCircle,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
 import type { EventItem } from '@/components/chapel/data/sample-data';
 
 interface EventsViewProps {
@@ -49,6 +49,31 @@ function setEventInHash(id: string | null) {
 export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps) {
   const events = useContentStore((s) => s.events);
   const addRsvp = useContentStore((s) => s.addRsvp);
+
+  // On mount, fetch the latest events from the API. The API returns
+  // `{ upcoming, past }` — combine them into a single array and replace the
+  // Zustand slice if the combined array is non-empty. Failures are silent.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/events', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const upcoming = Array.isArray(data?.upcoming) ? data.upcoming : [];
+        const past = Array.isArray(data?.past) ? data.past : [];
+        const combined = [...upcoming, ...past];
+        if (!cancelled && combined.length > 0) {
+          useContentStore.setState({ events: combined });
+        }
+      } catch {
+        /* silent */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const today = new Date();
   const todayMs = today.setHours(0, 0, 0, 0);
@@ -115,6 +140,15 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
     if (!activeEvent) return;
     addRsvp({
       eventId: activeEvent.id,
+      name: rsvpName,
+      email: rsvpEmail,
+      phone: rsvpPhone,
+      guests: rsvpGuests,
+    });
+    // Also persist the RSVP to the database via the API. Fire-and-forget —
+    // apiMutate swallows any failure (e.g. 404 if the route is missing) so
+    // the local Zustand update still drives the UI.
+    void apiMutate(`/api/events/${activeEvent.id}/rsvp`, 'POST', {
       name: rsvpName,
       email: rsvpEmail,
       phone: rsvpPhone,

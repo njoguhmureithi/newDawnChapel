@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, Twitter, Facebook, Instagram, Youtube, X, FileText, Shield } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
 
 interface FooterProps {
   onNavigate: (view: string) => void;
@@ -45,6 +45,10 @@ export default function Footer({ onNavigate }: FooterProps) {
         setSuccess(true);
         setEmail('');
         setTimeout(() => setSuccess(false), 3000);
+        // Also persist the subscriber to the database via the API.
+        // Fire-and-forget — apiMutate swallows any failure so the local
+        // Zustand success state still drives the footer UI.
+        void apiMutate('/api/subscribers', 'POST', { email });
       } else {
         setAlreadySubscribed(true);
         setEmail('');

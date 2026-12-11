@@ -7,6 +7,7 @@ import {
   hashToSection,
   navigateTo,
 } from '@/components/chapel/use-hash-route';
+import { syncFromApi } from '@/components/chapel/lib/content-store';
 
 import Header from '@/components/chapel/header';
 import Footer from '@/components/chapel/footer';
@@ -30,6 +31,14 @@ export default function ViewRouter() {
 
   const onNavigate = useCallback((v: string) => {
     navigateTo(v);
+  }, []);
+
+  // On first mount, pull the latest content from the /api/* routes so that
+  // data an admin saved on another device (or directly to the database) shows
+  // up. syncFromApi never throws and never wipes existing seed/localStorage
+  // data — it only overwrites a slice when the API returns a non-empty array.
+  useEffect(() => {
+    void syncFromApi();
   }, []);
 
   // Handle scroll behaviour every time the hash / view changes:

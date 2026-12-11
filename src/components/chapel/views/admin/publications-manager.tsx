@@ -15,7 +15,7 @@ import {
   File,
   Search,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
 import type { Publication } from '@/components/chapel/data/sample-data';
 
 const typeOptions: { value: Publication['type']; label: string }[] = [
@@ -101,6 +101,24 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
       updatePublication(editingId, form);
     } else {
       addPublication(form);
+      // The publications API only exposes GET/POST (no PUT/DELETE), so we
+      // only sync newly created publications. apiMutate swallows any failure
+      // (e.g. 404 if the route is not deployed) silently — the local
+      // Zustand mutation already took effect.
+      void apiMutate('/api/publications', 'POST', {
+        title: form.title,
+        type: form.type,
+        publishDate: toApiDate(form.publishDate),
+        description: form.description,
+        excerpt: form.excerpt || undefined,
+        author: form.author || undefined,
+        pages: form.pages,
+        fileFormat: form.fileFormat,
+        fileSize: form.fileSize || undefined,
+        fileUrl: optionalUrl(form.fileUrl),
+        coverUrl: optionalUrl(form.coverUrl),
+        published: true,
+      });
     }
     closeForm();
   };

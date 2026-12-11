@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -34,6 +34,28 @@ export default function BooksView() {
   const [purchaseStep, setPurchaseStep] = useState<'idle' | 'form' | 'processing' | 'success'>('idle');
   const [purchaseData, setPurchaseData] = useState({ name: '', email: '', phone: '' });
   const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'cash'>('mpesa');
+
+  // On mount, fetch the latest books from the API and replace the Zustand
+  // slice if the API returns a non-empty array. Failures are silent so the
+  // seed/localStorage data still renders.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/books', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          useContentStore.setState({ books: data });
+        }
+      } catch {
+        /* silent */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const closeBook = () => {
     setActiveBook(null);

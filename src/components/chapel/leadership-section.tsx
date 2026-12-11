@@ -10,6 +10,7 @@ interface Pastor {
   description: string;
   initials: string;
   monogram: string;
+  imageUrl?: string;
 }
 
 const pastors: Pastor[] = [
@@ -21,6 +22,7 @@ const pastors: Pastor[] = [
       'Pastor Daniel Mararo Kimani is the founding and senior pastor of New Dawn Chapel. With a deep passion for the Word of God and a heart for shepherding, he leads the congregation with wisdom, integrity and unwavering faith. His prophetic teaching ministry has impacted many lives, drawing people closer to Christ and empowering them to walk in their God-given purpose.',
     initials: 'DM',
     monogram: 'D',
+    imageUrl: '/images/pastor-daniel-mararo.jpg',
   },
   {
     id: '2',
@@ -30,6 +32,7 @@ const pastors: Pastor[] = [
       'Pastor Mary Waithera Mararo co-leads New Dawn Chapel alongside her husband with grace, compassion and a powerful anointing. She is deeply devoted to prayer, mentorship and nurturing the spiritual growth of the church family. Her ministry of encouragement and intercession has been a cornerstone in building a warm, loving and Spirit-filled community at New Dawn Chapel.',
     initials: 'MW',
     monogram: 'M',
+    imageUrl: '/images/pastor-mary-waithera.jpg',
   },
 ];
 
@@ -103,19 +106,27 @@ export default function LeadershipSection() {
 
                     {/* Portrait frame */}
                     <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87]">
-                      {/* Image placeholder — production would render <Image src={pastor.imageUrl} /> here.
-                          Until photos are uploaded, an elegant monogram represents each pastor. */}
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <motion.span
-                          initial={{ opacity: 0, scale: 0.8 }}
-                          whileInView={{ opacity: 1, scale: 1 }}
-                          viewport={{ once: true }}
-                          transition={{ duration: 0.6, delay: index * 0.1 + 0.2 }}
-                          className="text-[14rem] leading-none font-bold text-[#f9a825]/15 select-none"
-                        >
-                          {pastor.monogram}
-                        </motion.span>
-                      </div>
+                      {pastor.imageUrl ? (
+                        <img
+                          src={pastor.imageUrl}
+                          alt={`Portrait of ${pastor.name}`}
+                          className="absolute inset-0 w-full h-full object-cover object-top"
+                          loading="lazy"
+                        />
+                      ) : (
+                        /* Monogram fallback — shown until a photo is uploaded. */
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <motion.span
+                            initial={{ opacity: 0, scale: 0.8 }}
+                            whileInView={{ opacity: 1, scale: 1 }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 0.6, delay: index * 0.1 + 0.2 }}
+                            className="text-[14rem] leading-none font-bold text-[#f9a825]/15 select-none"
+                          >
+                            {pastor.monogram}
+                          </motion.span>
+                        </div>
+                      )}
                       {/* Subtle overlay grid */}
                       <div
                         className="absolute inset-0 opacity-10"

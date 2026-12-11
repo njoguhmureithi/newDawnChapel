@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -79,6 +79,28 @@ export default function PublicationsView() {
   const [copied, setCopied] = useState(false);
   const [filterMonth, setFilterMonth] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // On mount, fetch the latest publications from the API and replace the
+  // Zustand slice if the API returns a non-empty array. Failures are silent
+  // so the seed/localStorage data still renders.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/publications', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          useContentStore.setState({ publications: data });
+        }
+      } catch {
+        /* silent */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Build unique month/year list for filters
   const monthKeys = ['all', ...Array.from(new Set(publications.map((p) => format(new Date(p.publishDate), 'MMM yyyy'))))];

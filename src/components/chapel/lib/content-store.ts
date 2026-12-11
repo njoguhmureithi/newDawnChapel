@@ -290,3 +290,155 @@ export const useContentStore = create<ContentState>()(
     },
   ),
 );
+
+/**
+ * Pull all editable content from the /api/* routes and merge it into the
+ * Zustand store. Called once on app mount (see view-router.tsx) so that data
+ * an admin saved on another device or via the database shows up everywhere.
+ *
+ * - Each endpoint is fetched independently; a single failure does not block
+ *   the others.
+ * - On any error (network, 401, 404, malformed JSON) the call is silently
+ *   skipped and the existing seed/localStorage data is kept.
+ * - Existing state is NEVER cleared before a fetch — state is only replaced
+ *   when the API returns a non-empty array.
+ * - The events API returns `{ upcoming, past }`; those two arrays are
+ *   concatenated into the single `events` slice used by the UI.
+ */
+export async function syncFromApi(): Promise<void> {
+  // Devotions
+  try {
+    const res = await fetch('/api/devotions', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        useContentStore.setState({ devotions: data });
+      }
+    }
+  } catch {
+    /* silent — keep seed/localStorage data */
+  }
+
+  // Sermons
+  try {
+    const res = await fetch('/api/sermons', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        useContentStore.setState({ sermons: data });
+      }
+    }
+  } catch {
+    /* silent */
+  }
+
+  // Publications
+  try {
+    const res = await fetch('/api/publications', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        useContentStore.setState({ publications: data });
+      }
+    }
+  } catch {
+    /* silent */
+  }
+
+  // Books
+  try {
+    const res = await fetch('/api/books', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        useContentStore.setState({ books: data });
+      }
+    }
+  } catch {
+    /* silent */
+  }
+
+  // Subscribers (GET requires auth; will silently 401 on the public site)
+  try {
+    const res = await fetch('/api/subscribers', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        useContentStore.setState({ subscribers: data });
+      }
+    }
+  } catch {
+    /* silent */
+  }
+
+  // Events — API returns { upcoming, past }; combine into one array
+  try {
+    const res = await fetch('/api/events', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      const upcoming = Array.isArray(data?.upcoming) ? data.upcoming : [];
+      const past = Array.isArray(data?.past) ? data.past : [];
+      const combined = [...upcoming, ...past];
+      if (combined.length > 0) {
+        useContentStore.setState({ events: combined });
+      }
+    }
+  } catch {
+    /* silent */
+  }
+
+  // Leaders — fetched for completeness; there is no leaders slice in the
+  // store yet, so the response is discarded. Wrapped in try/catch so a
+  // missing/404 endpoint never breaks the rest of the sync.
+  try {
+    await fetch('/api/leaders', { cache: 'no-store' });
+  } catch {
+    /* silent */
+  }
+}
+
+/**
+ * Normalize a date value for the API's `z.string().datetime()` validation.
+ * Accepts either a `YYYY-MM-DD` string (from `<input type="date">`) or a full
+ * ISO datetime string, and returns a full ISO datetime string in UTC.
+ */
+export function toApiDate(s: string): string {
+  if (!s) return new Date().toISOString();
+  if (s.includes('T')) return new Date(s).toISOString();
+  // Use noon UTC to avoid any off-by-one issues when SQLite/Prisma round-trips
+  // the date back to a `YYYY-MM-DD` display value.
+  return new Date(`${s}T12:00:00.000Z`).toISOString();
+}
+
+/**
+ * Fire-and-forget a POST/PUT/DELETE to the API after a Zustand mutation has
+ * already updated the local UI. Any failure (network error, 401, 4xx/5xx) is
+ * silently swallowed — the local Zustand mutation already took effect, so the
+ * UI stays correct; the database just lags behind until the next sync.
+ *
+ * Returns a Promise that never rejects.
+ */
+export async function apiMutate(
+  url: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body?: unknown,
+): Promise<void> {
+  try {
+    await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    /* silent — Zustand mutation already took effect locally */
+  }
+}
+
+/**
+ * Returns the value only if it is a non-empty string; otherwise undefined.
+ * Useful for shaping payloads with `z.string().url().optional()` fields where
+ * the form holds `''` but the API rejects empty strings as invalid URLs.
+ */
+export function optionalUrl(s: string | undefined | null): string | undefined {
+  return s && s.trim() !== '' ? s : undefined;
+}

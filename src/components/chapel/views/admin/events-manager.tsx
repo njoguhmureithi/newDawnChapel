@@ -14,7 +14,7 @@ import {
   Save,
   Search,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
 import type { EventItem } from '@/components/chapel/data/sample-data';
 
 const emptyForm: Omit<EventItem, 'id' | 'rsvps'> = {
@@ -80,6 +80,19 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
       updateEvent(editingId, form);
     } else {
       addEvent(form);
+      // The events API only exposes GET/POST (no PUT/DELETE on /api/events),
+      // so we only sync newly created events. apiMutate swallows any failure
+      // silently — the local Zustand mutation already took effect.
+      void apiMutate('/api/events', 'POST', {
+        title: form.title,
+        description: form.description,
+        date: toApiDate(form.date),
+        time: form.time || undefined,
+        location: form.location || undefined,
+        capacity: form.capacity,
+        flierUrl: optionalUrl(form.flierUrl),
+        published: true,
+      });
     }
     closeForm();
   };

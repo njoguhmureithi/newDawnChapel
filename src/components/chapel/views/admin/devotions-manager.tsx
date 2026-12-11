@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { BookOpen, Plus, Pencil, Trash2, X, Calendar, Save, Search } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate, toApiDate } from '@/components/chapel/lib/content-store';
 import type { Devotion } from '@/components/chapel/data/sample-data';
 
 const emptyForm: Omit<Devotion, 'id'> = {
@@ -63,8 +63,18 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
     e.preventDefault();
     if (editingId) {
       updateDevotion(editingId, form);
+      void apiMutate(`/api/devotions/${editingId}`, 'PUT', {
+        ...form,
+        date: toApiDate(form.date),
+        published: true,
+      });
     } else {
       addDevotion(form);
+      void apiMutate('/api/devotions', 'POST', {
+        ...form,
+        date: toApiDate(form.date),
+        published: true,
+      });
     }
     closeForm();
   };
@@ -295,6 +305,7 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
               <button
                 onClick={() => {
                   deleteDevotion(confirmDeleteId);
+                  void apiMutate(`/api/devotions/${confirmDeleteId}`, 'DELETE');
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

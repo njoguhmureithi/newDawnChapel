@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Users, Trash2, Mail, Calendar, Power, Search } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
 
 export default function SubscribersManager() {
   const subscribers = useContentStore((s) => s.subscribers);
@@ -148,6 +148,7 @@ export default function SubscribersManager() {
               <button
                 onClick={() => {
                   deleteSubscriber(confirmDeleteId);
+                  void apiMutate(`/api/subscribers/${confirmDeleteId}`, 'DELETE');
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

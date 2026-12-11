@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -60,6 +60,28 @@ export default function DevotionsView({ onNavigate: _onNavigate }: DevotionsView
   const [filterBook, setFilterBook] = useState<string>('all');
   const [filterMonth, setFilterMonth] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // On mount, fetch the latest published devotions from the API and replace
+  // the Zustand slice if the API returns a non-empty array. Failures are
+  // silent so the seed/localStorage data still renders.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/devotions', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          useContentStore.setState({ devotions: data });
+        }
+      } catch {
+        /* silent */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Build unique scripture book list for filters
   const scriptureBooks = ['all', ...Array.from(new Set(devotions.map((d) => getScriptureBook(d.scripture))))];

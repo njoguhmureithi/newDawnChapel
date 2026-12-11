@@ -16,7 +16,7 @@ import {
   Mail,
   Search,
 } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
 import type { Book, BookStatus } from '@/components/chapel/data/sample-data';
 
 const emptyForm: Omit<Book, 'id'> = {
@@ -93,8 +93,36 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
     e.preventDefault();
     if (editingId) {
       updateBook(editingId, form);
+      void apiMutate(`/api/books/${editingId}`, 'PUT', {
+        title: form.title,
+        author: form.author,
+        description: form.description,
+        excerpt: form.excerpt,
+        coverUrl: form.coverUrl,
+        status: form.status,
+        publishDate: toApiDate(form.publishDate),
+        pages: form.pages,
+        isbn: form.isbn || undefined,
+        price: form.price || undefined,
+        buyUrl: optionalUrl(form.buyUrl),
+        genre: form.genre || undefined,
+      });
     } else {
       addBook(form);
+      void apiMutate('/api/books', 'POST', {
+        title: form.title,
+        author: form.author,
+        description: form.description,
+        excerpt: form.excerpt,
+        coverUrl: form.coverUrl,
+        status: form.status,
+        publishDate: toApiDate(form.publishDate),
+        pages: form.pages,
+        isbn: form.isbn || undefined,
+        price: form.price || undefined,
+        buyUrl: optionalUrl(form.buyUrl),
+        genre: form.genre || undefined,
+      });
     }
     closeForm();
   };
@@ -543,6 +571,7 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
               <button
                 onClick={() => {
                   deleteBook(confirmDeleteId);
+                  void apiMutate(`/api/books/${confirmDeleteId}`, 'DELETE');
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

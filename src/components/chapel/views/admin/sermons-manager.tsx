@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Video, Plus, Pencil, Trash2, X, Calendar, User, Clock, Save, Search } from 'lucide-react';
-import { useContentStore } from '@/components/chapel/lib/content-store';
+import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
 import type { Sermon } from '@/components/chapel/data/sample-data';
 
 const emptyForm: Omit<Sermon, 'id'> = {
@@ -85,6 +85,19 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
       updateSermon(editingId, payload);
     } else {
       addSermon(payload);
+      // The sermons API only exposes GET/POST (no PUT/DELETE), so we only
+      // sync newly created sermons. Updates/deletes stay local to the
+      // Zustand store. apiMutate swallows any failure silently.
+      void apiMutate('/api/sermons', 'POST', {
+        title: payload.title,
+        speaker: payload.speaker,
+        date: toApiDate(payload.date),
+        duration: payload.duration || undefined,
+        thumbnailUrl: optionalUrl(payload.thumbnailUrl),
+        youtubeId: payload.youtubeId,
+        description: payload.description,
+        published: true,
+      });
     }
     closeForm();
   };

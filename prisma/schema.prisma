@@ -1,12 +1,13 @@
-// Prisma schema for New Dawn Chapel — PostgreSQL
+// Prisma schema for New Dawn Chapel
+// NOTE: For local dev/preview this uses SQLite. For production, change provider to "postgresql"
+// and set DATABASE_URL to your PostgreSQL connection string.
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "postgres"
   url      = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
 }
 
 // ===== NextAuth tables =====
@@ -16,12 +17,12 @@ model Account {
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
+  refresh_token     String? 
+  access_token      String? 
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String? @db.Text
+  id_token          String? 
   session_state     String?
   user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([provider, providerAccountId])
@@ -59,7 +60,7 @@ model Devotion {
   id         String   @id @default(cuid())
   title      String
   scripture  String
-  content    String   @db.Text
+  content    String   
   date       DateTime
   published  Boolean  @default(true)
   createdAt  DateTime @default(now())
@@ -74,7 +75,7 @@ model Sermon {
   duration      String?
   thumbnailUrl  String?
   youtubeId     String
-  description   String   @db.Text
+  description   String   
   published     Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -85,8 +86,8 @@ model Publication {
   title        String
   type         String   @default("pdf") // newsletter | article | magazine | pdf
   publishDate  DateTime
-  description  String   @db.Text
-  excerpt      String?  @db.Text
+  description  String   
+  excerpt      String?  
   author       String?
   pages        Int      @default(0)
   fileFormat   String   @default("pdf") // pdf | ppt | docx | epub
@@ -101,7 +102,7 @@ model Publication {
 model Event {
   id          String   @id @default(cuid())
   title       String
-  description String   @db.Text
+  description String   
   date        DateTime
   time        String?
   location    String?
@@ -137,8 +138,8 @@ model Book {
   id           String   @id @default(cuid())
   title        String
   author       String
-  description  String   @db.Text
-  excerpt      String   @db.Text
+  description  String   
+  excerpt      String   
   coverUrl     String
   status       String   @default("forthcoming") // published | forthcoming
   publishDate  DateTime
@@ -169,7 +170,7 @@ model Leader {
   id          String   @id @default(cuid())
   name        String
   department  String
-  description String?  @db.Text
+  description String?  
   imageUrl    String?
   sortOrder   Int      @default(0)
   published   Boolean  @default(true)

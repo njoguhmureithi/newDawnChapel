@@ -305,14 +305,6 @@ export default function Header({ onNavigate }: HeaderProps) {
                   </div>
                 );
               })}
-              <div className="border-t border-white/10 mt-2 pt-2">
-                <button
-                  onClick={handleAdminClick}
-                  className="w-full flex items-center gap-3 px-4 py-3 text-white/70 hover:text-[#f9a825] hover:bg-white/10 rounded-lg transition-all duration-200"
-                >
-                  <span className="font-medium">Admin</span>
-                </button>
-              </div>
             </nav>
           </motion.div>
         )}

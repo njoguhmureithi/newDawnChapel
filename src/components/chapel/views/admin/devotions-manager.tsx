@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { BookOpen, Plus, Pencil, Trash2, X, Calendar, Save } from 'lucide-react';
+import { BookOpen, Plus, Pencil, Trash2, X, Calendar, Save, Search } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 import type { Devotion } from '@/components/chapel/data/sample-data';
 
@@ -31,6 +31,8 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
   const [creating, setCreating] = useState<boolean>(() => createSignal > 0);
   const [form, setForm] = useState<Omit<Devotion, 'id'>>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterBook, setFilterBook] = useState('all');
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -66,6 +68,27 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
     }
     closeForm();
   };
+
+  const extractScriptureBook = (scripture: string) => {
+    const m = scripture.match(/^(.+?)\s+\d/);
+    return m ? m[1].trim() : 'Other';
+  };
+
+  const scriptureBooks = Array.from(
+    new Set(devotions.map((d) => extractScriptureBook(d.scripture))),
+  ).sort();
+
+  const filteredDevotions = devotions.filter((d) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      d.title.toLowerCase().includes(q) ||
+      d.content.toLowerCase().includes(q) ||
+      d.scripture.toLowerCase().includes(q);
+    const matchesBook =
+      filterBook === 'all' || extractScriptureBook(d.scripture) === filterBook;
+    return matchesSearch && matchesBook;
+  });
 
   return (
     <div>
@@ -164,14 +187,45 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
         </div>
       )}
 
-      {devotions.length === 0 ? (
+      {/* Filters */}
+      <div className="mb-4 space-y-3">
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search devotions by title, scripture, or content..."
+            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+          />
+        </div>
+        {scriptureBooks.length > 1 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {['all', ...scriptureBooks].map((b) => (
+              <button
+                key={b}
+                onClick={() => setFilterBook(b)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${
+                  filterBook === b
+                    ? 'bg-[#1e3a5f] text-white'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                {b}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {filteredDevotions.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <BookOpen className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">No devotions yet. Click &quot;Add Devotion&quot; to create one.</p>
         </div>
       ) : (
         <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          {devotions.map((devotion, idx) => (
+          {filteredDevotions.map((devotion, idx) => (
             <div
               key={devotion.id}
               className={`flex items-start gap-4 p-4 hover:bg-gray-50 ${

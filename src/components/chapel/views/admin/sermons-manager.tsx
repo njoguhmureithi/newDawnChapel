@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Video, Plus, Pencil, Trash2, X, Calendar, User, Clock, Save } from 'lucide-react';
+import { Video, Plus, Pencil, Trash2, X, Calendar, User, Clock, Save, Search } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 import type { Sermon } from '@/components/chapel/data/sample-data';
 
@@ -43,6 +43,8 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
   const [creating, setCreating] = useState<boolean>(() => createSignal > 0);
   const [form, setForm] = useState<Omit<Sermon, 'id'>>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterSpeaker, setFilterSpeaker] = useState('all');
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -86,6 +88,20 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
     }
     closeForm();
   };
+
+  const speakers = Array.from(new Set(sermons.map((s) => s.speaker))).sort();
+
+  const filteredSermons = sermons.filter((s) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      s.title.toLowerCase().includes(q) ||
+      s.description.toLowerCase().includes(q) ||
+      s.speaker.toLowerCase().includes(q);
+    const matchesSpeaker =
+      filterSpeaker === 'all' || s.speaker === filterSpeaker;
+    return matchesSearch && matchesSpeaker;
+  });
 
   return (
     <div>
@@ -220,19 +236,50 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
         </div>
       )}
 
-      {sermons.length === 0 ? (
+      {/* Filters */}
+      <div className="mb-4 space-y-3">
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search sermons by title, speaker, or description..."
+            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+          />
+        </div>
+        {speakers.length > 1 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {['all', ...speakers].map((sp) => (
+              <button
+                key={sp}
+                onClick={() => setFilterSpeaker(sp)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  filterSpeaker === sp
+                    ? 'bg-[#1e3a5f] text-white'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                {sp}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {filteredSermons.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <Video className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">No sermons yet. Click &quot;Add Sermon&quot; to create one.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {sermons.map((sermon) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {filteredSermons.map((sermon) => (
             <div
               key={sermon.id}
-              className="bg-white rounded-xl shadow-sm overflow-hidden flex"
+              className="bg-white rounded-xl shadow-sm overflow-hidden flex flex-col"
             >
-              <div className="w-32 aspect-video bg-[#1e3a5f] flex-shrink-0 relative">
+              <div className="w-full aspect-video bg-[#1e3a5f] relative">
                 {sermon.thumbnailUrl && (
                   <img
                     src={sermon.thumbnailUrl}
@@ -241,7 +288,7 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
                   />
                 )}
               </div>
-              <div className="flex-1 p-4 min-w-0">
+              <div className="flex-1 p-4 min-w-0 flex flex-col">
                 <p className="font-semibold text-gray-800 line-clamp-2">{sermon.title}</p>
                 <p className="text-xs text-gray-500 flex items-center gap-1 mt-1">
                   <User className="w-3 h-3" /> {sermon.speaker}
@@ -255,7 +302,7 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
                     </>
                   )}
                 </p>
-                <div className="flex items-center gap-2 mt-3">
+                <div className="flex items-center gap-2 mt-auto pt-3">
                   <button
                     onClick={() => openEdit(sermon)}
                     className="p-1.5 text-gray-500 hover:text-[#1e3a5f] hover:bg-blue-50 rounded transition-colors"

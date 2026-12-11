@@ -30,6 +30,8 @@ import BooksManager from '@/components/chapel/views/admin/books-manager';
 import EventsManager from '@/components/chapel/views/admin/events-manager';
 import SubscribersManager from '@/components/chapel/views/admin/subscribers-manager';
 import ComingSoon from '@/components/chapel/views/admin/coming-soon';
+import AdminsManager from '@/components/chapel/views/admin/admins-manager';
+import YoutubeManager from '@/components/chapel/views/admin/youtube-manager';
 
 type AdminSection =
   | 'overview'
@@ -282,29 +284,6 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
                 </div>
               </div>
 
-              {/* Reset notice */}
-              <div className="bg-[#f4e4c1]/40 border border-[#f9a825]/30 rounded-xl p-4 text-sm text-[#1e3a5f]">
-                <p className="font-medium mb-1">Preview note</p>
-                <p>
-                  All admin changes are saved in your browser&apos;s localStorage and reflected
-                  instantly on the public site. Clearing site data or clicking the reset
-                  button below restores the original sample content.
-                </p>
-                <button
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Reset all content back to the original seed data? This will undo every change you have made.',
-                      )
-                    ) {
-                      useContentStore.getState().resetToSeed();
-                    }
-                  }}
-                  className="mt-3 px-4 py-2 bg-white text-[#1e3a5f] rounded-lg hover:bg-[#f9a825] hover:text-white transition-colors text-sm font-medium border border-[#1e3a5f]/20"
-                >
-                  Reset content to seed
-                </button>
-              </div>
             </>
           )}
 
@@ -324,20 +303,8 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
             <EventsManager key={`evt-${createSignal}`} createSignal={createSignal} />
           )}
           {section === 'subscribers' && <SubscribersManager />}
-          {section === 'youtube' && (
-            <ComingSoon
-              title="YouTube Integration"
-              icon="youtube"
-              description="Configure your YouTube channel id and live-stream video id here so the public Watch Online section shows your latest broadcasts. The production admin dashboard writes these to the YoutubeConfig table."
-            />
-          )}
-          {section === 'admins' && (
-            <ComingSoon
-              title="Manage Admins"
-              icon="admins"
-              description="Invite new administrators, reset passwords, and revoke access. The production admin dashboard uses NextAuth + bcrypt against the User table."
-            />
-          )}
+          {section === 'youtube' && <YoutubeManager />}
+          {section === 'admins' && <AdminsManager />}
         </main>
       </div>
     </div>

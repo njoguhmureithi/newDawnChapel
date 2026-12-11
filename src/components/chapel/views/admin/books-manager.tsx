@@ -14,6 +14,7 @@ import {
   Clock,
   CheckCircle,
   Mail,
+  Search,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 import type { Book, BookStatus } from '@/components/chapel/data/sample-data';
@@ -53,6 +54,7 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
   const [showPurchases, setShowPurchases] = useState(false);
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set());
   const [sentMessage, setSentMessage] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -102,6 +104,16 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
   const publishedCount = books.filter((b) => b.status === 'published').length;
   const forthcomingCount = books.filter((b) => b.status === 'forthcoming').length;
 
+  const filteredBooks = visibleBooks.filter((b) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      !q ||
+      b.title.toLowerCase().includes(q) ||
+      b.description.toLowerCase().includes(q) ||
+      b.author.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
@@ -119,6 +131,18 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
           <Plus className="w-4 h-4" />
           Add Book
         </button>
+      </div>
+
+      {/* Search */}
+      <div className="relative max-w-sm mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search books by title, author, or description..."
+          className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+        />
       </div>
 
       {/* Filter chips + purchases toggle */}
@@ -418,14 +442,14 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
         </div>
       )}
 
-      {visibleBooks.length === 0 ? (
+      {filteredBooks.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <BookMarked className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">No books yet. Click &quot;Add Book&quot; to create one.</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {visibleBooks.map((book) => (
+          {filteredBooks.map((book) => (
             <div key={book.id} className="bg-white rounded-xl shadow-sm p-4 flex gap-4">
               <div className="w-16 sm:w-20 aspect-[3/4] flex-shrink-0 rounded overflow-hidden bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87]">
                 {book.coverUrl && (

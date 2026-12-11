@@ -12,6 +12,7 @@ import {
   MapPin,
   Users,
   Save,
+  Search,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 import type { EventItem } from '@/components/chapel/data/sample-data';
@@ -42,6 +43,8 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
   const [creating, setCreating] = useState<boolean>(() => createSignal > 0);
   const [form, setForm] = useState<Omit<EventItem, 'id' | 'rsvps'>>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterTime, setFilterTime] = useState<'all' | 'upcoming' | 'past'>('all');
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -84,6 +87,23 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
   const sorted = [...events].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
+
+  const filteredEvents = sorted.filter((e) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      e.title.toLowerCase().includes(q) ||
+      e.description.toLowerCase().includes(q) ||
+      (e.location || '').toLowerCase().includes(q);
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const isPast = new Date(e.date).getTime() < now.getTime();
+    const matchesTime =
+      filterTime === 'all' ||
+      (filterTime === 'upcoming' && !isPast) ||
+      (filterTime === 'past' && isPast);
+    return matchesSearch && matchesTime;
+  });
 
   return (
     <div>
@@ -241,14 +261,43 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
         </div>
       )}
 
-      {sorted.length === 0 ? (
+      {/* Filters */}
+      <div className="mb-4 space-y-3">
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search events by title, location, or description..."
+            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+          />
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {(['all', 'upcoming', 'past'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setFilterTime(t)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${
+                filterTime === t
+                  ? 'bg-[#1e3a5f] text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filteredEvents.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <Calendar className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">No events yet. Click &quot;Add Event&quot; to create one.</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {sorted.map((event) => {
+          {filteredEvents.map((event) => {
             const today = new Date();
             today.setHours(0, 0, 0, 0);
             const isPast = new Date(event.date).getTime() < today.getTime();

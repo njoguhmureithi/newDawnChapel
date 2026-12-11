@@ -30,6 +30,28 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
     setLoading(true);
     setError('');
 
+    // Try the API first (checks the real database with bcrypt)
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      if (res.ok) {
+        const user = await res.json();
+        login({
+          email: user.email,
+          name: user.name || 'Admin',
+          loggedInAt: Date.now(),
+        });
+        navigateTo('admin-dashboard');
+        return;
+      }
+    } catch {
+      // API not available — fall through to browser-side auth
+    }
+
+    // Fallback: browser-side auth (hardcoded john@doe.com / johndoe123)
     const session = await verifyCredentials(formData.email, formData.password);
     if (session) {
       login(session);
@@ -38,7 +60,7 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
     }
 
     setLoading(false);
-    setError('Invalid email or password. Try john@doe.com / johndoe123.');
+    setError('Invalid email or password.');
   };
 
   return (
@@ -72,7 +94,7 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
                     setFormData({ ...formData, email: e.target.value })
                   }
                   className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
-                  placeholder="john@doe.com"
+                  placeholder="admin@newdawnchapel.com"
                   autoComplete="email"
                 />
               </div>
@@ -118,9 +140,8 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
           </form>
 
           <div className="mt-6 p-3 bg-[#faf8f5] border border-[#1e3a5f]/10 rounded-lg text-xs text-gray-600 text-center">
-            <p className="font-medium text-[#1e3a5f] mb-1">Preview demo credentials</p>
-            <p>Email: <code className="text-[#1e3a5f]">john@doe.com</code></p>
-            <p>Password: <code className="text-[#1e3a5f]">johndoe123</code></p>
+            <p className="font-medium text-[#1e3a5f] mb-1">Admin Access</p>
+            <p>Use credentials created in the Manage Admins section.</p>
           </div>
         </div>
       </div>

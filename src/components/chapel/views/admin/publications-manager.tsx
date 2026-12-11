@@ -13,6 +13,7 @@ import {
   BookMarked,
   Newspaper,
   File,
+  Search,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 import type { Publication } from '@/components/chapel/data/sample-data';
@@ -59,6 +60,8 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
   const [creating, setCreating] = useState<boolean>(() => createSignal > 0);
   const [form, setForm] = useState<Omit<Publication, 'id'>>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterType, setFilterType] = useState<'all' | Publication['type']>('all');
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -101,6 +104,17 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
     }
     closeForm();
   };
+
+  const filteredPublications = publications.filter((p) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.title.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      (p.author ?? '').toLowerCase().includes(q);
+    const matchesType = filterType === 'all' || p.type === filterType;
+    return matchesSearch && matchesType;
+  });
 
   return (
     <div>
@@ -312,7 +326,38 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
         </div>
       )}
 
-      {publications.length === 0 ? (
+      {/* Filters */}
+      <div className="mb-4 space-y-3">
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search publications by title, author, or description..."
+            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
+          />
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {(['all', ...typeOptions.map((o) => o.value)] as Array<'all' | Publication['type']>).map(
+            (t) => (
+              <button
+                key={t}
+                onClick={() => setFilterType(t)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium capitalize transition-colors ${
+                  filterType === t
+                    ? 'bg-[#1e3a5f] text-white'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                {t === 'pdf' ? 'document (pdf)' : t}
+              </button>
+            ),
+          )}
+        </div>
+      </div>
+
+      {filteredPublications.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm p-12 text-center">
           <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500">
@@ -320,12 +365,12 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {publications.map((pub) => {
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {filteredPublications.map((pub) => {
             const Icon = typeIcons[pub.type] ?? FileText;
             return (
-              <div key={pub.id} className="bg-white rounded-xl shadow-sm overflow-hidden flex">
-                <div className="w-20 aspect-[3/4] bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex-shrink-0 flex items-center justify-center relative">
+              <div key={pub.id} className="bg-white rounded-xl shadow-sm overflow-hidden flex flex-col">
+                <div className="w-full aspect-[3/2] bg-gradient-to-br from-[#1e3a5f] to-[#2d5a87] flex items-center justify-center relative">
                   {pub.coverUrl ? (
                     <img
                       src={pub.coverUrl}
@@ -333,7 +378,7 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <Icon className="w-8 h-8 text-[#f9a825]" />
+                    <Icon className="w-10 h-10 text-[#f9a825]" />
                   )}
                   {pub.coverUrl && (
                     <span className="absolute bottom-1 left-1 text-[8px] uppercase font-bold text-white bg-black/60 px-1 py-0.5 rounded">
@@ -341,7 +386,7 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
                     </span>
                   )}
                 </div>
-                <div className="flex-1 p-4 min-w-0">
+                <div className="flex-1 p-4 min-w-0 flex flex-col">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="px-2 py-0.5 bg-[#f4e4c1] text-[#1e3a5f] rounded-full text-xs font-medium capitalize">
                       {pub.type}
@@ -353,7 +398,7 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
                   </div>
                   <p className="font-semibold text-gray-800 line-clamp-2">{pub.title}</p>
                   <p className="text-xs text-gray-600 mt-1 line-clamp-2">{pub.description}</p>
-                  <div className="flex items-center gap-2 mt-3">
+                  <div className="flex items-center gap-2 mt-auto pt-3">
                     <button
                       onClick={() => openEdit(pub)}
                       className="p-1.5 text-gray-500 hover:text-[#1e3a5f] hover:bg-blue-50 rounded transition-colors"

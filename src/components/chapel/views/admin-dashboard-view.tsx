@@ -19,7 +19,7 @@ import {
   Plus,
   BookMarked,
 } from 'lucide-react';
-import { getSession, logout, type AdminSession } from '@/components/chapel/lib/admin-auth';
+import { useSession, signOut } from 'next-auth/react';
 import { navigateTo } from '@/components/chapel/use-hash-route';
 import { useContentStore } from '@/components/chapel/lib/content-store';
 
@@ -67,10 +67,9 @@ interface AdminDashboardViewProps {
 }
 
 export default function AdminDashboardView({ onNavigate }: AdminDashboardViewProps) {
-  const [session] = useState<AdminSession | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return getSession();
-  });
+  // Real NextAuth session — this is the same cookie-backed session that
+  // authorizes the admin POST/PUT/DELETE API routes via getServerSession().
+  const { data: session, status } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [section, setSection] = useState<AdminSection>('overview');
   // Incremented each time a quick-action button asks the manager to open its
@@ -86,12 +85,14 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
   const subscribersCount = useContentStore((s) => s.subscribers.length);
 
   useEffect(() => {
-    if (!session) {
+    // Only redirect once we know for certain there is no session (not while
+    // the session is still loading).
+    if (status === 'unauthenticated') {
       navigateTo('admin');
     }
-  }, [session]);
+  }, [status]);
 
-  if (!session) {
+  if (status === 'loading' || !session) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-100">
         <div className="w-8 h-8 border-4 border-[#1e3a5f] border-t-transparent rounded-full animate-spin" />
@@ -117,7 +118,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
   ];
 
   const handleLogout = () => {
-    logout();
+    signOut({ redirect: false });
     navigateTo('admin');
   };
 
@@ -195,7 +196,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
           </nav>
 
           <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 bg-[#1e3a5f]">
-            <div className="text-sm text-white/60 mb-3 truncate">{session.email}</div>
+            <div className="text-sm text-white/60 mb-3 truncate">{session?.user?.email ?? ''}</div>
             <button
               onClick={handleViewWebsite}
               className="flex items-center gap-2 w-full px-4 py-2 mb-2 text-[#f9a825] hover:text-white hover:bg-white/10 rounded-lg transition-colors"
@@ -227,7 +228,7 @@ export default function AdminDashboardView({ onNavigate }: AdminDashboardViewPro
               <div className="mb-8">
                 <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
                 <p className="text-gray-600 mt-1">
-                  Welcome to New Dawn Chapel admin dashboard, {session.name}
+                  Welcome to New Dawn Chapel admin dashboard, {session?.user?.name ?? 'Admin'}
                 </p>
               </div>
 

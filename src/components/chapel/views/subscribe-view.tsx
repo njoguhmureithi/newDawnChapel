@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Mail, CheckCircle, Loader2, Bell, BookOpen, Video, Calendar } from 'lucide-react';
-import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
+import { useContentStore } from '@/components/chapel/lib/content-store';
 
 export default function SubscribeView() {
   const addSubscriber = useContentStore((s) => s.addSubscriber);
@@ -11,29 +11,24 @@ export default function SubscribeView() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Simulate the network round-trip the production app would make.
-    setTimeout(() => {
-      const ok = addSubscriber({ email: formData.email, name: formData.name });
-      setLoading(false);
-      if (ok) {
-        setSuccess(true);
-        // Also persist the subscriber to the database via the API.
-        // Fire-and-forget — apiMutate swallows any failure (e.g. 409 if the
-        // email is already in the DB) so the local Zustand success state
-        // still drives the UI.
-        void apiMutate('/api/subscribers', 'POST', {
-          email: formData.email,
-          name: formData.name || undefined,
-        });
-      } else {
-        setError('You are already subscribed with that email.');
-      }
-    }, 600);
+    // addSubscriber POSTs to /api/subscribers and returns true only when the
+    // database accepts the new subscription (false on 409 already-subscribed
+    // or network error).
+    const ok = await addSubscriber({
+      email: formData.email,
+      name: formData.name || undefined,
+    });
+    setLoading(false);
+    if (ok) {
+      setSuccess(true);
+    } else {
+      setError('You are already subscribed with that email.');
+    }
   };
 
   return (

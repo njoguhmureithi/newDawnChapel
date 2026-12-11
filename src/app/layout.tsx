@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "sonner";
+import Providers from "@/components/providers";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -42,8 +44,11 @@ export default function RootLayout({
         className={`${inter.variable} antialiased bg-background text-foreground`}
         style={{ fontFamily: "var(--font-inter), system-ui, sans-serif" }}
       >
-        {children}
+        <Providers>
+          {children}
+        </Providers>
         <Toaster />
+        <SonnerToaster richColors position="top-right" />
       </body>
     </html>
   );

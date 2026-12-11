@@ -16,8 +16,9 @@ import {
   Mail,
   Search,
 } from 'lucide-react';
-import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
-import type { Book, BookStatus } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { Book, BookStatus } from '@/components/chapel/lib/types';
 
 const emptyForm: Omit<Book, 'id'> = {
   title: '',
@@ -89,42 +90,20 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingId) {
-      updateBook(editingId, form);
-      void apiMutate(`/api/books/${editingId}`, 'PUT', {
-        title: form.title,
-        author: form.author,
-        description: form.description,
-        excerpt: form.excerpt,
-        coverUrl: form.coverUrl,
-        status: form.status,
-        publishDate: toApiDate(form.publishDate),
-        pages: form.pages,
-        isbn: form.isbn || undefined,
-        price: form.price || undefined,
-        buyUrl: optionalUrl(form.buyUrl),
-        genre: form.genre || undefined,
-      });
-    } else {
-      addBook(form);
-      void apiMutate('/api/books', 'POST', {
-        title: form.title,
-        author: form.author,
-        description: form.description,
-        excerpt: form.excerpt,
-        coverUrl: form.coverUrl,
-        status: form.status,
-        publishDate: toApiDate(form.publishDate),
-        pages: form.pages,
-        isbn: form.isbn || undefined,
-        price: form.price || undefined,
-        buyUrl: optionalUrl(form.buyUrl),
-        genre: form.genre || undefined,
-      });
+    try {
+      if (editingId) {
+        await updateBook(editingId, form);
+        toast.success('Book updated');
+      } else {
+        await addBook(form);
+        toast.success('Book added');
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save book');
     }
-    closeForm();
   };
 
   const visibleBooks =
@@ -569,9 +548,13 @@ export default function BooksManager({ createSignal = 0 }: BooksManagerProps) {
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteBook(confirmDeleteId);
-                  void apiMutate(`/api/books/${confirmDeleteId}`, 'DELETE');
+                onClick={async () => {
+                  try {
+                    await deleteBook(confirmDeleteId);
+                    toast.success('Book deleted');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not delete');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

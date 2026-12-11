@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Sun, Lock, Mail, Loader2 } from 'lucide-react';
-import { verifyCredentials, login, getSession } from '@/components/chapel/lib/admin-auth';
+import { signIn, useSession } from 'next-auth/react';
 import { navigateTo } from '@/components/chapel/use-hash-route';
 
 interface AdminLoginViewProps {
@@ -13,54 +13,36 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  // Read once on mount; if a session already exists, bounce to the dashboard.
-  const [hasSession] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return getSession() !== null;
-  });
+  // If a NextAuth session already exists, bounce to the dashboard.
+  const { status } = useSession();
 
   useEffect(() => {
-    if (hasSession) {
+    if (status === 'authenticated') {
       navigateTo('admin-dashboard');
     }
-  }, [hasSession]);
+  }, [status]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Try the API first (checks the real database with bcrypt)
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-      if (res.ok) {
-        const user = await res.json();
-        login({
-          email: user.email,
-          name: user.name || 'Admin',
-          loggedInAt: Date.now(),
-        });
-        navigateTo('admin-dashboard');
-        return;
-      }
-    } catch {
-      // API not available — fall through to browser-side auth
-    }
-
-    // Fallback: browser-side auth (hardcoded john@doe.com / johndoe123)
-    const session = await verifyCredentials(formData.email, formData.password);
-    if (session) {
-      login(session);
-      navigateTo('admin-dashboard');
-      return;
-    }
+    // signIn('credentials') calls the NextAuth CredentialsProvider (lib/auth.ts),
+    // which verifies the password against the Prisma User table and sets a
+    // cookie-backed server session. This session is what authorizes the
+    // admin POST/PUT/DELETE routes via getServerSession().
+    const res = await signIn('credentials', {
+      email: formData.email,
+      password: formData.password,
+      redirect: false,
+    });
 
     setLoading(false);
-    setError('Invalid email or password.');
+    if (!res || res.error) {
+      setError('Invalid email or password.');
+      return;
+    }
+    navigateTo('admin-dashboard');
   };
 
   return (

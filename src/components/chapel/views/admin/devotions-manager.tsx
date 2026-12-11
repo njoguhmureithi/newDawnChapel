@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { BookOpen, Plus, Pencil, Trash2, X, Calendar, Save, Search } from 'lucide-react';
-import { useContentStore, apiMutate, toApiDate } from '@/components/chapel/lib/content-store';
-import type { Devotion } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { Devotion } from '@/components/chapel/lib/types';
 
 const emptyForm: Omit<Devotion, 'id'> = {
   title: '',
@@ -59,24 +60,20 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingId) {
-      updateDevotion(editingId, form);
-      void apiMutate(`/api/devotions/${editingId}`, 'PUT', {
-        ...form,
-        date: toApiDate(form.date),
-        published: true,
-      });
-    } else {
-      addDevotion(form);
-      void apiMutate('/api/devotions', 'POST', {
-        ...form,
-        date: toApiDate(form.date),
-        published: true,
-      });
+    try {
+      if (editingId) {
+        await updateDevotion(editingId, form);
+        toast.success('Devotion updated');
+      } else {
+        await addDevotion(form);
+        toast.success('Devotion published');
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save devotion');
     }
-    closeForm();
   };
 
   const extractScriptureBook = (scripture: string) => {
@@ -303,9 +300,13 @@ export default function DevotionsManager({ createSignal = 0 }: DevotionsManagerP
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteDevotion(confirmDeleteId);
-                  void apiMutate(`/api/devotions/${confirmDeleteId}`, 'DELETE');
+                onClick={async () => {
+                  try {
+                    await deleteDevotion(confirmDeleteId);
+                    toast.success('Devotion deleted');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not delete');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

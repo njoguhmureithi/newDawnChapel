@@ -22,7 +22,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Devotion } from '@/components/chapel/data/sample-data';
+import type { Devotion } from '@/components/chapel/lib/types';
 
 const ITEMS_PER_PAGE = 9;
 

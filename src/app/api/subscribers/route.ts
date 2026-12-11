@@ -24,3 +24,7 @@ export async function POST(req: NextRequest) {
   });
   return Response.json(subscriber, { status: 201 });
 }
+
+// Always render dynamically — content is read from the database on every
+// request so admin changes are visible to every device immediately.
+export const dynamic = "force-dynamic";

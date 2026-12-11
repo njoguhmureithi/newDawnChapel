@@ -22,7 +22,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Book } from '@/components/chapel/data/sample-data';
+import type { Book } from '@/components/chapel/lib/types';
 
 type Tab = 'all' | 'published' | 'forthcoming';
 

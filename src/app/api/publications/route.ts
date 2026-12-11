@@ -38,3 +38,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Failed' }, { status: 400 });
   }
 }
+
+// Always render dynamically — content is read from the database on every
+// request so admin changes are visible to every device immediately.
+export const dynamic = "force-dynamic";

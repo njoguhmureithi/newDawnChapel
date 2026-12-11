@@ -14,8 +14,9 @@ import {
   Save,
   Search,
 } from 'lucide-react';
-import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
-import type { EventItem } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { EventItem } from '@/components/chapel/lib/types';
 
 const emptyForm: Omit<EventItem, 'id' | 'rsvps'> = {
   title: '',
@@ -74,27 +75,20 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingId) {
-      updateEvent(editingId, form);
-    } else {
-      addEvent(form);
-      // The events API only exposes GET/POST (no PUT/DELETE on /api/events),
-      // so we only sync newly created events. apiMutate swallows any failure
-      // silently — the local Zustand mutation already took effect.
-      void apiMutate('/api/events', 'POST', {
-        title: form.title,
-        description: form.description,
-        date: toApiDate(form.date),
-        time: form.time || undefined,
-        location: form.location || undefined,
-        capacity: form.capacity,
-        flierUrl: optionalUrl(form.flierUrl),
-        published: true,
-      });
+    try {
+      if (editingId) {
+        await updateEvent(editingId, form);
+        toast.success('Event updated');
+      } else {
+        await addEvent(form);
+        toast.success('Event created');
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save event');
     }
-    closeForm();
   };
 
   const sorted = [...events].sort(
@@ -462,8 +456,13 @@ export default function EventsManager({ createSignal = 0 }: EventsManagerProps) 
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteEvent(confirmDeleteId);
+                onClick={async () => {
+                  try {
+                    await deleteEvent(confirmDeleteId);
+                    toast.success('Event deleted');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not delete');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

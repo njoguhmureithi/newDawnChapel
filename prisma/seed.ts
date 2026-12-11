@@ -7,7 +7,7 @@ import {
   upcomingEvents,
   pastEvents,
   books,
-} from '../src/components/chapel/data/sample-data';
+} from './seed-data';
 
 async function main() {
   await prisma.rsvp.deleteMany();

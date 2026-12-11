@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Users, Trash2, Mail, Calendar, Power, Search } from 'lucide-react';
-import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
 
 export default function SubscribersManager() {
   const subscribers = useContentStore((s) => s.subscribers);
@@ -16,7 +17,7 @@ export default function SubscribersManager() {
   const filtered = subscribers.filter(
     (s) =>
       s.email.toLowerCase().includes(query.toLowerCase()) ||
-      s.name.toLowerCase().includes(query.toLowerCase()),
+      (s.name ?? '').toLowerCase().includes(query.toLowerCase()),
   );
 
   const activeCount = subscribers.filter((s) => s.active).length;
@@ -95,7 +96,13 @@ export default function SubscribersManager() {
               </div>
               <div className="col-span-6 sm:col-span-1 flex items-center justify-end gap-1">
                 <button
-                  onClick={() => toggleSubscriberActive(sub.id)}
+                  onClick={async () => {
+                    try {
+                      await toggleSubscriberActive(sub.id);
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : 'Could not update subscriber');
+                    }
+                  }}
                   className={`p-2 rounded-lg transition-colors ${
                     sub.active
                       ? 'text-green-600 hover:bg-green-50'
@@ -146,9 +153,13 @@ export default function SubscribersManager() {
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteSubscriber(confirmDeleteId);
-                  void apiMutate(`/api/subscribers/${confirmDeleteId}`, 'DELETE');
+                onClick={async () => {
+                  try {
+                    await deleteSubscriber(confirmDeleteId);
+                    toast.success('Subscriber removed');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not remove subscriber');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

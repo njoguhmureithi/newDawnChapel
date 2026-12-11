@@ -21,8 +21,9 @@ import {
   ArrowLeft,
   CheckCircle,
 } from 'lucide-react';
-import { useContentStore, apiMutate } from '@/components/chapel/lib/content-store';
-import type { EventItem } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { EventItem } from '@/components/chapel/lib/types';
 
 interface EventsViewProps {
   onNavigate: (view: string) => void;
@@ -135,26 +136,23 @@ export default function EventsView({ onNavigate: _onNavigate }: EventsViewProps)
     setRsvpPhone('');
   };
 
-  const submitRsvp = (e: React.FormEvent) => {
+  const submitRsvp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeEvent) return;
-    addRsvp({
-      eventId: activeEvent.id,
-      name: rsvpName,
-      email: rsvpEmail,
-      phone: rsvpPhone,
-      guests: rsvpGuests,
-    });
-    // Also persist the RSVP to the database via the API. Fire-and-forget —
-    // apiMutate swallows any failure (e.g. 404 if the route is missing) so
-    // the local Zustand update still drives the UI.
-    void apiMutate(`/api/events/${activeEvent.id}/rsvp`, 'POST', {
-      name: rsvpName,
-      email: rsvpEmail,
-      phone: rsvpPhone,
-      guests: rsvpGuests,
-    });
-    setModalStep('success');
+    try {
+      // addRsvp POSTs to /api/events/:id/rsvp and updates the local cache
+      // (including the event's spots-left count) from the server response.
+      await addRsvp({
+        eventId: activeEvent.id,
+        name: rsvpName,
+        email: rsvpEmail,
+        phone: rsvpPhone,
+        guests: rsvpGuests,
+      });
+      setModalStep('success');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not submit RSVP');
+    }
   };
 
   // Share functionality

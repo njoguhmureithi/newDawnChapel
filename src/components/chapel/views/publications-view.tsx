@@ -27,7 +27,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { useContentStore } from '@/components/chapel/lib/content-store';
-import type { Publication } from '@/components/chapel/data/sample-data';
+import type { Publication } from '@/components/chapel/lib/types';
 
 const typeIcons: Record<string, typeof FileText> = {
   newsletter: Newspaper,

@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Video, Plus, Pencil, Trash2, X, Calendar, User, Clock, Save, Search } from 'lucide-react';
-import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
-import type { Sermon } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { Sermon } from '@/components/chapel/lib/types';
 
 const emptyForm: Omit<Sermon, 'id'> = {
   title: '',
@@ -74,32 +75,25 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const youtubeId = extractYoutubeId(form.youtubeId);
     const thumbnailUrl =
       form.thumbnailUrl ||
       (youtubeId ? `https://img.youtube.com/vi/${youtubeId}/maxresdefault.jpg` : '');
     const payload = { ...form, youtubeId, thumbnailUrl };
-    if (editingId) {
-      updateSermon(editingId, payload);
-    } else {
-      addSermon(payload);
-      // The sermons API only exposes GET/POST (no PUT/DELETE), so we only
-      // sync newly created sermons. Updates/deletes stay local to the
-      // Zustand store. apiMutate swallows any failure silently.
-      void apiMutate('/api/sermons', 'POST', {
-        title: payload.title,
-        speaker: payload.speaker,
-        date: toApiDate(payload.date),
-        duration: payload.duration || undefined,
-        thumbnailUrl: optionalUrl(payload.thumbnailUrl),
-        youtubeId: payload.youtubeId,
-        description: payload.description,
-        published: true,
-      });
+    try {
+      if (editingId) {
+        await updateSermon(editingId, payload);
+        toast.success('Sermon updated');
+      } else {
+        await addSermon(payload);
+        toast.success('Sermon published');
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save sermon');
     }
-    closeForm();
   };
 
   const speakers = Array.from(new Set(sermons.map((s) => s.speaker))).sort();
@@ -364,8 +358,13 @@ export default function SermonsManager({ createSignal = 0 }: SermonsManagerProps
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deleteSermon(confirmDeleteId);
+                onClick={async () => {
+                  try {
+                    await deleteSermon(confirmDeleteId);
+                    toast.success('Sermon deleted');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not delete');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

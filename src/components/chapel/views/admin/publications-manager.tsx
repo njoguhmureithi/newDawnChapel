@@ -15,8 +15,9 @@ import {
   File,
   Search,
 } from 'lucide-react';
-import { useContentStore, apiMutate, toApiDate, optionalUrl } from '@/components/chapel/lib/content-store';
-import type { Publication } from '@/components/chapel/data/sample-data';
+import { useContentStore } from '@/components/chapel/lib/content-store';
+import { toast } from 'sonner';
+import type { Publication } from '@/components/chapel/lib/types';
 
 const typeOptions: { value: Publication['type']; label: string }[] = [
   { value: 'newsletter', label: 'Newsletter' },
@@ -95,32 +96,20 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingId) {
-      updatePublication(editingId, form);
-    } else {
-      addPublication(form);
-      // The publications API only exposes GET/POST (no PUT/DELETE), so we
-      // only sync newly created publications. apiMutate swallows any failure
-      // (e.g. 404 if the route is not deployed) silently — the local
-      // Zustand mutation already took effect.
-      void apiMutate('/api/publications', 'POST', {
-        title: form.title,
-        type: form.type,
-        publishDate: toApiDate(form.publishDate),
-        description: form.description,
-        excerpt: form.excerpt || undefined,
-        author: form.author || undefined,
-        pages: form.pages,
-        fileFormat: form.fileFormat,
-        fileSize: form.fileSize || undefined,
-        fileUrl: optionalUrl(form.fileUrl),
-        coverUrl: optionalUrl(form.coverUrl),
-        published: true,
-      });
+    try {
+      if (editingId) {
+        await updatePublication(editingId, form);
+        toast.success('Publication updated');
+      } else {
+        await addPublication(form);
+        toast.success('Publication published');
+      }
+      closeForm();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save publication');
     }
-    closeForm();
   };
 
   const filteredPublications = publications.filter((p) => {
@@ -465,8 +454,13 @@ export default function PublicationsManager({ createSignal = 0 }: PublicationsMa
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  deletePublication(confirmDeleteId);
+                onClick={async () => {
+                  try {
+                    await deletePublication(confirmDeleteId);
+                    toast.success('Publication deleted');
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : 'Could not delete');
+                  }
                   setConfirmDeleteId(null);
                 }}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"

@@ -76,7 +76,7 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
                     setFormData({ ...formData, email: e.target.value })
                   }
                   className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1e3a5f] focus:border-transparent outline-none"
-                  placeholder="admin@newdawnchapel.com"
+                  placeholder="admin@newdawnchapel.org"
                   autoComplete="email"
                 />
               </div>
@@ -123,7 +123,7 @@ export default function AdminLoginView({ onNavigate: _onNavigate }: AdminLoginVi
 
           <div className="mt-6 p-3 bg-[#faf8f5] border border-[#1e3a5f]/10 rounded-lg text-xs text-gray-600 text-center">
             <p className="font-medium text-[#1e3a5f] mb-1">Admin Access</p>
-            <p>Use credentials created in the Manage Admins section.</p>
+            <p>Sign in with the admin account created by the seed script (email ends in <strong>.org</strong>). Additional admins can be added later from the dashboard.</p>
           </div>
         </div>
       </div>
